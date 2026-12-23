@@ -4,7 +4,7 @@
 //
 
 import ActivityKit
-import AppIntents
+import Foundation
 import SwiftUI
 import WidgetKit
 
@@ -15,6 +15,9 @@ private extension Color {
     static let vcAmber = Color(red: 1.00, green: 0.62, blue: 0.04)
     static let vcDeepNavy = Color(red: 0.05, green: 0.14, blue: 0.30)
 }
+
+private let kToggleURL = URL(string: "voiceclicker://toggle")!
+private let kStopURL = URL(string: "voiceclicker://stop")!
 
 @available(iOS 16.2, *)
 struct VCLiveActivityWidget: Widget {
@@ -84,35 +87,31 @@ struct VCLiveActivityWidget: Widget {
                         .padding(.vertical, 6)
                         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                        if #available(iOS 17.0, *) {
-                            HStack(spacing: 10) {
-                                Button(intent: VCTogglePauseResumeIntent()) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: context.state.isActiveOrCountdown ? "pause.fill" : "play.fill")
-                                            .font(.system(size: 12, weight: .bold))
-                                        Text(context.state.isActiveOrCountdown ? "暂停" : "继续")
-                                            .font(.system(size: 13, weight: .bold))
-                                    }
-                                    .foregroundStyle(Color.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(Color.vcAppleBlue, in: Capsule())
+                        HStack(spacing: 10) {
+                            Link(destination: kToggleURL) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: context.state.isActiveOrCountdown ? "pause.fill" : "play.fill")
+                                        .font(.system(size: 12, weight: .bold))
+                                    Text(context.state.isActiveOrCountdown ? "暂停" : "继续")
+                                        .font(.system(size: 13, weight: .bold))
                                 }
-                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color.vcAppleBlue, in: Capsule())
+                            }
 
-                                Button(intent: VCStopClickerIntent()) {
-                                    HStack(spacing: 5) {
-                                        Image(systemName: "stop.fill")
-                                            .font(.system(size: 12, weight: .bold))
-                                        Text("停止关声控")
-                                            .font(.system(size: 13, weight: .bold))
-                                    }
-                                    .foregroundStyle(Color.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(Color.vcCoralRed, in: Capsule())
+                            Link(destination: kStopURL) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "stop.fill")
+                                        .font(.system(size: 12, weight: .bold))
+                                    Text("停止关声控")
+                                        .font(.system(size: 13, weight: .bold))
                                 }
-                                .buttonStyle(.plain)
+                                .foregroundStyle(Color.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color.vcCoralRed, in: Capsule())
                             }
                         }
                     }
@@ -238,35 +237,31 @@ private struct VCLockScreenBannerView: View {
                 }
             }
 
-            if #available(iOS 17.0, *) {
-                HStack(spacing: 10) {
-                    Button(intent: VCTogglePauseResumeIntent()) {
-                        HStack(spacing: 5) {
-                            Image(systemName: state.isActiveOrCountdown ? "pause.fill" : "play.fill")
-                                .font(.system(size: 12, weight: .bold))
-                            Text(state.isActiveOrCountdown ? "暂停挂机" : "继续挂机")
-                                .font(.system(size: 13, weight: .bold))
-                        }
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.vcAppleBlue, in: Capsule())
+            HStack(spacing: 10) {
+                Link(destination: kToggleURL) {
+                    HStack(spacing: 5) {
+                        Image(systemName: state.isActiveOrCountdown ? "pause.fill" : "play.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text(state.isActiveOrCountdown ? "暂停挂机" : "继续挂机")
+                            .font(.system(size: 13, weight: .bold))
                     }
-                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color.vcAppleBlue, in: Capsule())
+                }
 
-                    Button(intent: VCStopClickerIntent()) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "stop.fill")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("停止并关声控")
-                                .font(.system(size: 13, weight: .bold))
-                        }
-                        .foregroundStyle(Color.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(Color.vcCoralRed, in: Capsule())
+                Link(destination: kStopURL) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 12, weight: .bold))
+                        Text("停止并关声控")
+                            .font(.system(size: 13, weight: .bold))
                     }
-                    .buttonStyle(.plain)
+                    .foregroundStyle(Color.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color.vcCoralRed, in: Capsule())
                 }
             }
         }

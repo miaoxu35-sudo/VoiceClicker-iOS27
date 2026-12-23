@@ -2,8 +2,7 @@
 //  VCLiveActivityManager.swift
 //  VoiceClicker v1.5.0
 //
-//  Objective-C bridge managing iOS 16.2+ / iOS 27 Dynamic Island Live Activities
-//  and routing LiveActivityIntent button presses back into VCVoiceEngine.
+//  Objective-C bridge managing iOS 16.2+ / iOS 27 Dynamic Island Live Activities.
 //
 
 import ActivityKit
@@ -26,14 +25,6 @@ public final class VCLiveActivityManager: NSObject {
 
     private override init() {
         super.init()
-        Task { @MainActor in
-            VCLiveActivityActionBridge.onTogglePauseResume = { [weak self] in
-                self?.onTogglePauseResume?()
-            }
-            VCLiveActivityActionBridge.onStop = { [weak self] in
-                self?.onStopRequested?()
-            }
-        }
     }
 
     public var isSupported: Bool {
@@ -151,8 +142,6 @@ public final class VCLiveActivityManager: NSObject {
             || (completedCycles != lastCycles)
             || (phrase != lastPhrase)
 
-        // Respect ActivityKit update rate budget: update immediately on state/cycle/step change,
-        // otherwise throttle routine ticks to at most once every 1.0 second.
         if !significantChange && (now - lastUpdateTimestamp) < 1.0 {
             return
         }

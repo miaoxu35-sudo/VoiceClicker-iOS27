@@ -13,61 +13,30 @@ permissions:
 
 jobs:
   build-dynamic-island:
-    name: Build Dynamic Island IPA (macOS Xcode)
-    runs-on: macos-15-intel
+    name: Build Dynamic Island IPA (Ubuntu Swift + Clang)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
+      - name: Install Clang, LLD, Theos iOS SDK, Procursus ldid & verify Swift
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodebuild -version
-          xcodegen --version
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld zip xz-utils
+          mkdir -p /tmp/ios-toolchain/sdk
+          gh release download --repo theos/sdks -p 'iPhoneOS16.5.sdk.tar.xz' -D /tmp/ios-toolchain --clobber
+          tar -xf /tmp/ios-toolchain/iPhoneOS16.5.sdk.tar.xz -C /tmp/ios-toolchain/sdk
+          gh release download --repo ProcursusTeam/ldid -p 'ldid_linux_x86_64' -D /tmp/ios-toolchain --clobber
+          chmod +x /tmp/ios-toolchain/ldid_linux_x86_64
+          which swiftc || ls -la /usr/share/swift/usr/bin/swiftc || true
 
-      - name: Generate App Icons & Xcode Project
+      - name: Build VoiceClicker-DynamicIsland.ipa (with VoiceClickerWidget.appex)
         run: |
-          python3 scripts/generate_icons.py resources
-          xcodegen generate
-
-      - name: Build VoiceClicker.app + VoiceClickerWidget.appex (arm64)
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project VoiceClicker.xcodeproj \
-            -scheme VoiceClicker \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CONFIGURATION_BUILD_DIR="$PWD/build_xcode" \
-            build
-
-      - name: Package VoiceClicker-DynamicIsland.ipa
-        run: |
-          APP_DIR="$PWD/build_xcode/VoiceClicker.app"
-          EXT_DIR="$APP_DIR/PlugIns/VoiceClickerWidget.appex"
-          test -d "$APP_DIR"
-          test -d "$EXT_DIR"
-          file "$APP_DIR/VoiceClicker"
-          file "$EXT_DIR/VoiceClickerWidget"
-
-          # Ad-hoc sign extension first, then main app for clean Mach-O code signatures
-          codesign --force --sign - "$EXT_DIR"
-          codesign --force --sign - "$APP_DIR"
-
-          mkdir -p "$PWD/dist_island/Payload"
-          cp -R "$APP_DIR" "$PWD/dist_island/Payload/VoiceClicker.app"
-          (cd "$PWD/dist_island" && zip -qr "VoiceClicker-DynamicIsland.ipa" Payload)
-          cp "$PWD/dist_island/VoiceClicker-DynamicIsland.ipa" "$PWD/dist_island/VoiceClicker.ipa"
-          ls -lh "$PWD/dist_island/VoiceClicker-DynamicIsland.ipa"
+          chmod +x scripts/build_dynamic_island_linux.sh scripts/generate_icons.py
+          ./scripts/build_dynamic_island_linux.sh dist_island
 
       - name: Upload Dynamic Island IPA Artifact
         uses: actions/upload-artifact@v4

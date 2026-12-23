@@ -1,6 +1,6 @@
 //
 //  main.m
-//  VoiceClicker (iOS 26/27 Liquid Glass)
+//  VoiceClicker (iOS 27 Liquid Glass + Dynamic Island)
 //
 
 #import <UIKit/UIKit.h>
@@ -8,15 +8,25 @@
 
 @interface VCAppDelegate : UIResponder <UIApplicationDelegate>
 @property (nonatomic, strong) UIWindow *window;
+@property (nonatomic, strong) VCMainViewController *mainVC;
 @end
 
 @implementation VCAppDelegate
 
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    self.window.rootViewController = [[VCMainViewController alloc] init];
+    self.mainVC = [[VCMainViewController alloc] init];
+    self.window.rootViewController = self.mainVC;
     [self.window makeKeyAndVisible];
     return YES;
+}
+
+- (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey, id> *)options {
+    if (url && [[url.scheme lowercaseString] isEqualToString:@"voiceclicker"]) {
+        [self.mainVC handleDeepLinkURL:url];
+        return YES;
+    }
+    return NO;
 }
 
 @end

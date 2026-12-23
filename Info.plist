@@ -24,6 +24,17 @@
     <array>
         <string>shortcuts</string>
     </array>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.voiceclicker.glass.ios</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>voiceclicker</string>
+            </array>
+        </dict>
+    </array>
     <key>CFBundleIconFiles</key>
     <array>
         <string>AppIcon60x60@2x.png</string>

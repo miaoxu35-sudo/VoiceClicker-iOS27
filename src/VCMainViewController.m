@@ -1157,6 +1157,23 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     }
 }
 
+- (void)handleDeepLinkURL:(NSURL *)url {
+    NSString *host = [[url.host lowercaseString] copy] ?: @"";
+    if ([host isEqualToString:@"toggle"]) {
+        [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
+        VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
+        if (eng.state == VCEngineStateRunning || eng.state == VCEngineStateCountdown) {
+            [eng pause];
+        } else if (eng.state == VCEngineStatePaused) {
+            [eng resume];
+        } else {
+            [self tapPrimaryRun];
+        }
+    } else if ([host isEqualToString:@"stop"]) {
+        [self tapStop];
+    }
+}
+
 - (void)autoEnableSwitchChanged:(UISwitch *)sw {
     [VCRoutineStore sharedStore].activePreset.autoEnableVoiceControlOnStart = sw.isOn;
     [[VCRoutineStore sharedStore] save];
