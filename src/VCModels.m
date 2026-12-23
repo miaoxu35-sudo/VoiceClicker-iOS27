@@ -96,7 +96,7 @@ static inline double VCClamp(double v, double lo, double hi) {
         _maxMinutes = 0;
         _autoEnableVoiceControlOnStart = YES;
         _autoDisableVoiceControlOnStop = YES;
-        _enableShortcutName = @"开启语音控制";
+        _enableShortcutName = @" 开启语音控制";
         _disableShortcutName = @"关闭语音控制";
         _stopVoiceClipDuration = 0.0;
         _steps = [NSMutableArray array];

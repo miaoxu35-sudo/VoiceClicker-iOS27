@@ -127,11 +127,10 @@
 #pragma mark - Apple Shortcuts Linkage (Auto Voice Control On/Off)
 
 - (void)runAppleShortcutNamed:(NSString *)shortcutName {
-    NSString *trimmed = [shortcutName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-    if (trimmed.length == 0) return;
+    if (shortcutName.length == 0) return;
 
     NSCharacterSet *allowed = [NSCharacterSet URLQueryAllowedCharacterSet];
-    NSString *encoded = [trimmed stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+    NSString *encoded = [shortcutName stringByAddingPercentEncodingWithAllowedCharacters:allowed];
     if (encoded.length == 0) return;
 
     NSString *urlStr = [NSString stringWithFormat:@"shortcuts://run-shortcut?name=%@", encoded];

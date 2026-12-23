@@ -11,6 +11,8 @@
 #import <QuartzCore/QuartzCore.h>
 
 static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP__";
+static NSString *const kEnableVoiceControlShortcutURL  = @"https://www.icloud.com/shortcuts/f963c16d0cb049b8a3965a526d43ba5f";
+static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.com/shortcuts/ad465a6d3f284de7875fc8ddb1ee29a9";
 
 @interface VCMainViewController ()
 
@@ -444,6 +446,30 @@ static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP_
                                                           isOn:preset.autoDisableVoiceControlOnStop
                                                         action:@selector(autoDisableSwitchChanged:)]];
 
+    // One-tap iCloud Shortcut install buttons
+    UIStackView *installRow = [[UIStackView alloc] init];
+    installRow.axis = UILayoutConstraintAxisHorizontal;
+    installRow.spacing = 8.0;
+    installRow.distribution = UIStackViewDistributionFillEqually;
+
+    VCGlassButton *addEnableBtn = [[VCGlassButton alloc] initWithTitle:@"一键添加开启指令"
+                                                            symbolName:@"plus.app.fill"
+                                                             tintColor:[UIColor colorWithRed:0.12 green:0.75 blue:0.48 alpha:0.42]];
+    addEnableBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [addEnableBtn.heightAnchor constraintEqualToConstant:40].active = YES;
+    [addEnableBtn addTarget:self action:@selector(installEnableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    VCGlassButton *addDisableBtn = [[VCGlassButton alloc] initWithTitle:@"一键添加关闭指令"
+                                                             symbolName:@"plus.app.fill"
+                                                              tintColor:[UIColor colorWithRed:0.95 green:0.35 blue:0.30 alpha:0.40]];
+    addDisableBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [addDisableBtn.heightAnchor constraintEqualToConstant:40].active = YES;
+    [addDisableBtn addTarget:self action:@selector(installDisableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    [installRow addArrangedSubview:addEnableBtn];
+    [installRow addArrangedSubview:addDisableBtn];
+    [autoStack addArrangedSubview:installRow];
+
     UIStackView *vcActionRow = [[UIStackView alloc] init];
     vcActionRow.axis = UILayoutConstraintAxisHorizontal;
     vcActionRow.spacing = 8.0;
@@ -690,18 +716,15 @@ static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP_
     NSArray<NSDictionary *> *steps = @[
         @{
             @"num": @"01",
-            @"title": @"建两条 1 步快捷指令（实现自动开关语音控制）",
-            @"body": [NSString stringWithFormat:
-                      @"打开苹果自带「快捷指令」App，新建 2 条极简指令：\n"
-                       "• 名称「%@」：添加「设定语音控制 → 打开」（强烈建议再加第 2 步「打开 App → 你的游戏」，以后点开始挂机就能自动开声控并直达游戏！）\n"
-                       "• 名称「%@」：添加「设定语音控制 → 关闭」",
-                      preset.enableShortcutName, preset.disableShortcutName],
+            @"title": @"一键添加两条语音控制快捷指令",
+            @"body": @"直接点下方两个按钮，在系统弹窗里点「添加快捷指令」即可完成导入（只需导入一次，以后点「开始挂机」和「停止」都会自动触发）。\n小技巧：导入后可在「开启语音控制」里追加第 2 步「打开 App → 你的游戏」，点开始就能自动开声控并直达游戏！",
             @"color": [UIColor colorWithRed:0.08 green:0.65 blue:1.0 alpha:0.35],
+            @"showInstall": @YES,
         },
         @{
             @"num": @"02",
             @"title": @"在游戏内录制语音控制手势",
-            @"body": @"先运行一次「开启语音控制」，打开目标游戏，对着手机说「开始录制手势」，正常点击/滑动一遍（可连续做多轮），说完「停止录制手势」后命名保存（例如「刷图」或「go」）。",
+            @"body": @"打开目标游戏，开启语音控制后对着手机说「开始录制手势」，正常点击/滑动一遍（可连续做多轮），说完「停止录制手势」后命名保存（例如「刷图」或「go」）。",
             @"color": [UIColor colorWithRed:0.52 green:0.35 blue:0.98 alpha:0.35],
         },
         @{
@@ -735,6 +758,31 @@ static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP_
         body.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.86];
         body.numberOfLines = 0;
         [st addArrangedSubview:body];
+
+        if ([info[@"showInstall"] boolValue]) {
+            UIStackView *row = [[UIStackView alloc] init];
+            row.axis = UILayoutConstraintAxisHorizontal;
+            row.spacing = 8.0;
+            row.distribution = UIStackViewDistributionFillEqually;
+
+            VCGlassButton *b1 = [[VCGlassButton alloc] initWithTitle:@"一键添加开启指令"
+                                                          symbolName:@"plus.app.fill"
+                                                           tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.48 alpha:0.52]];
+            b1.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            [b1.heightAnchor constraintEqualToConstant:42].active = YES;
+            [b1 addTarget:self action:@selector(installEnableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
+
+            VCGlassButton *b2 = [[VCGlassButton alloc] initWithTitle:@"一键添加关闭指令"
+                                                          symbolName:@"plus.app.fill"
+                                                           tintColor:[UIColor colorWithRed:0.95 green:0.32 blue:0.28 alpha:0.50]];
+            b2.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+            [b2.heightAnchor constraintEqualToConstant:42].active = YES;
+            [b2 addTarget:self action:@selector(installDisableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
+
+            [row addArrangedSubview:b1];
+            [row addArrangedSubview:b2];
+            [st addArrangedSubview:row];
+        }
 
         [self.contentStack addArrangedSubview:card];
     }
@@ -876,10 +924,32 @@ static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP_
     [[VCVoiceEngine sharedEngine] testStopClipForPreset:[VCRoutineStore sharedStore].activePreset];
 }
 
+- (void)installEnableShortcutTapped {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
+    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
+    p.enableShortcutName = @" 开启语音控制";
+    [[VCRoutineStore sharedStore] save];
+    NSURL *url = [NSURL URLWithString:kEnableVoiceControlShortcutURL];
+    if (url) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
+}
+
+- (void)installDisableShortcutTapped {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
+    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
+    p.disableShortcutName = @"关闭语音控制";
+    [[VCRoutineStore sharedStore] save];
+    NSURL *url = [NSURL URLWithString:kDisableVoiceControlShortcutURL];
+    if (url) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
+}
+
 - (void)editShortcutNamesTapped {
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"快捷指令名称配置"
-                                                                   message:@"请与苹果「快捷指令」App 中的指令名称保持完全一致"
+                                                                   message:@"请与苹果「快捷指令」App 中的指令名称保持完全一致（注意首尾空格）"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"开启语音控制快捷指令名";
@@ -890,8 +960,8 @@ static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP_
         tf.text = p.disableShortcutName;
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *en = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
-        NSString *dis = [alert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *en = alert.textFields[0].text ?: @"";
+        NSString *dis = alert.textFields[1].text ?: @"";
         if (en.length > 0) p.enableShortcutName = en;
         if (dis.length > 0) p.disableShortcutName = dis;
         [[VCRoutineStore sharedStore] save];
