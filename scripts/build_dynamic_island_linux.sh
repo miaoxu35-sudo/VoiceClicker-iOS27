@@ -29,6 +29,11 @@ for item in clang shims _InternalSwiftScanDependencies; do
   fi
 done
 ln -s "$SDK/usr/lib/swift" "$SWIFT_RES_DIR/iphoneos"
+if [ -d "/tmp/ios-toolchain/apinotes" ]; then
+  ln -s "/tmp/ios-toolchain/apinotes" "$SWIFT_RES_DIR/apinotes"
+  cp -f /tmp/ios-toolchain/apinotes/Dispatch.apinotes "$SDK/usr/include/dispatch/Dispatch.apinotes"
+  cp -f /tmp/ios-toolchain/apinotes/os.apinotes "$SDK/usr/include/os/os.apinotes"
+fi
 ls -la "$SWIFT_RES_DIR"
 
 TARGET="arm64-apple-ios16.2"

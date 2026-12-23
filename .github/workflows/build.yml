@@ -31,6 +31,9 @@ jobs:
           tar -xf /tmp/ios-toolchain/iPhoneOS16.5.sdk.tar.xz -C /tmp/ios-toolchain/sdk
           gh release download --repo ProcursusTeam/ldid -p 'ldid_linux_x86_64' -D /tmp/ios-toolchain --clobber
           chmod +x /tmp/ios-toolchain/ldid_linux_x86_64
+          mkdir -p /tmp/ios-toolchain/apinotes
+          gh api repos/swiftlang/swift/contents/apinotes/Dispatch.apinotes --jq '.content' | base64 -d > /tmp/ios-toolchain/apinotes/Dispatch.apinotes
+          gh api repos/swiftlang/swift/contents/apinotes/os.apinotes --jq '.content' | base64 -d > /tmp/ios-toolchain/apinotes/os.apinotes
           which swiftc || ls -la /usr/share/swift/usr/bin/swiftc || true
 
       - name: Build VoiceClicker-DynamicIsland.ipa (with VoiceClickerWidget.appex)
