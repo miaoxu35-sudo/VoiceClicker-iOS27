@@ -1,6 +1,6 @@
 //
 //  VCMainViewController.m
-//  VoiceClicker v1.1.0 (iOS 27 Liquid Glass · Recording-Only + Auto Voice Control)
+//  VoiceClicker v1.3.0 (iOS 27 Blue & White Liquid Glass Theme)
 //
 
 #import "VCMainViewController.h"
@@ -44,15 +44,15 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 @implementation VCMainViewController
 
 - (UIStatusBarStyle)preferredStatusBarStyle {
-    return UIStatusBarStyleLightContent;
+    return UIStatusBarStyleDarkContent;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.view.backgroundColor = [UIColor blackColor];
+    self.view.backgroundColor = [UIColor colorWithRed:0.94 green:0.97 blue:1.0 alpha:1.0];
     self.currentTab = 0;
 
-    // 1. Animated luminous aurora backdrop for Liquid Glass refraction
+    // 1. Bright sky-blue & porcelain-white luminous aurora backdrop
     self.auroraView = [[VCAuroraBackgroundView alloc] initWithFrame:self.view.bounds];
     self.auroraView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.auroraView];
@@ -68,22 +68,23 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     self.navTitleLabel = [[UILabel alloc] init];
     self.navTitleLabel.text = @"灵动声控";
     self.navTitleLabel.font = [UIFont systemFontOfSize:28 weight:UIFontWeightBold];
-    self.navTitleLabel.textColor = [UIColor whiteColor];
+    self.navTitleLabel.textColor = [VCGlassKit deepNavyText];
     self.navTitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [header addSubview:self.navTitleLabel];
 
     self.navSubtitleLabel = [[UILabel alloc] init];
     self.navSubtitleLabel.text = [VCGlassKit supportsNativeLiquidGlass]
-        ? @"iOS 27 Liquid Glass · 纯录音自动声控"
+        ? @"iOS 27 Liquid Glass · 蓝白液态玻璃"
         : @"纯录音自动声控 · 画中画悬浮";
     self.navSubtitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
-    self.navSubtitleLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.65];
+    self.navSubtitleLabel.textColor = [VCGlassKit secondarySlateText];
     self.navSubtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
     [header addSubview:self.navSubtitleLabel];
 
     self.presetPickerBtn = [[VCGlassButton alloc] initWithTitle:[VCRoutineStore sharedStore].activePreset.name
                                                      symbolName:@"chevron.up.chevron.down"
-                                                      tintColor:[UIColor colorWithRed:0.10 green:0.55 blue:0.95 alpha:0.35]];
+                                                      tintColor:[UIColor colorWithWhite:1.0 alpha:0.82]
+                                                foregroundColor:[VCGlassKit primaryBlue]];
     self.presetPickerBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     self.presetPickerBtn.translatesAutoresizingMaskIntoConstraints = NO;
     [self.presetPickerBtn addTarget:self action:@selector(showPresetActionSheet) forControlEvents:UIControlEventTouchUpInside];
@@ -105,7 +106,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     self.contentStack.translatesAutoresizingMaskIntoConstraints = NO;
     [self.scrollView addSubview:self.contentStack];
 
-    // 5. Floating Liquid Glass bottom capsule Tab Bar
+    // 5. Floating Blue & White Liquid Glass bottom capsule Tab Bar
     self.glassTabBar = [[VCGlassTabBar alloc] initWithTitles:@[@"主控台", @"口令录音", @"配置向导"]
                                                      symbols:@[@"waveform.circle.fill", @"mic.fill", @"sparkles"]];
     self.glassTabBar.translatesAutoresizingMaskIntoConstraints = NO;
@@ -173,8 +174,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         [weakSelf.pipToggleBtn updateTitle:active ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
                                 symbolName:active ? @"pip.exit" : @"pip.enter"
                                  tintColor:active
-                                    ? [UIColor colorWithRed:0.15 green:0.78 blue:0.48 alpha:0.45]
-                                    : [UIColor colorWithRed:0.18 green:0.58 blue:1.0 alpha:0.35]];
+                                    ? [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.92]
+                                    : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.86]
+                           foregroundColor:active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
     };
 
     self.pipHUD.onUserToggledPlayPauseFromPiP = ^(BOOL shouldPlay) {
@@ -199,7 +201,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     VCRoutinePreset *preset = [VCRoutineStore sharedStore].activePreset;
     [self.presetPickerBtn updateTitle:preset.name
                            symbolName:@"chevron.up.chevron.down"
-                            tintColor:[UIColor colorWithRed:0.10 green:0.55 blue:0.95 alpha:0.35]];
+                            tintColor:[UIColor colorWithWhite:1.0 alpha:0.82]
+                      foregroundColor:[VCGlassKit primaryBlue]];
 
     for (UIView *sub in [self.contentStack.arrangedSubviews copy]) {
         [self.contentStack removeArrangedSubview:sub];
@@ -226,13 +229,22 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [self.scrollView setContentOffset:CGPointMake(0, -self.scrollView.contentInset.top) animated:NO];
 }
 
-#pragma mark - Glass Card Helpers
+#pragma mark - Blue & White Glass Card Helpers
 
 - (UIView *)makeGlassCardWithStack:(UIStackView * __autoreleasing *)outStack tint:(nullable UIColor *)tint {
+    UIView *shadowWrap = [[UIView alloc] init];
+    shadowWrap.layer.shadowColor = [UIColor colorWithRed:0.06 green:0.24 blue:0.62 alpha:1.0].CGColor;
+    shadowWrap.layer.shadowOpacity = 0.09;
+    shadowWrap.layer.shadowRadius = 16.0;
+    shadowWrap.layer.shadowOffset = CGSizeMake(0, 6);
+
     UIVisualEffectView *card = [VCGlassKit glassSurfaceWithCornerRadius:26.0
                                                                   style:VCGlassStyleRegular
                                                               tintColor:tint
                                                             interactive:NO];
+    card.translatesAutoresizingMaskIntoConstraints = NO;
+    [shadowWrap addSubview:card];
+
     UIStackView *stack = [[UIStackView alloc] init];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 12.0;
@@ -241,6 +253,11 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [card.contentView addSubview:stack];
 
     [NSLayoutConstraint activateConstraints:@[
+        [card.topAnchor constraintEqualToAnchor:shadowWrap.topAnchor],
+        [card.bottomAnchor constraintEqualToAnchor:shadowWrap.bottomAnchor],
+        [card.leadingAnchor constraintEqualToAnchor:shadowWrap.leadingAnchor],
+        [card.trailingAnchor constraintEqualToAnchor:shadowWrap.trailingAnchor],
+
         [stack.topAnchor constraintEqualToAnchor:card.contentView.topAnchor constant:18],
         [stack.bottomAnchor constraintEqualToAnchor:card.contentView.bottomAnchor constant:-18],
         [stack.leadingAnchor constraintEqualToAnchor:card.contentView.leadingAnchor constant:18],
@@ -248,22 +265,22 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     ]];
 
     if (outStack) *outStack = stack;
-    return card;
+    return shadowWrap;
 }
 
 - (UIView *)makeStatTileWithTitle:(NSString *)title valueLabel:(UILabel * __autoreleasing *)outValueLabel {
     UIVisualEffectView *tile = [VCGlassKit glassSurfaceWithCornerRadius:18.0
                                                                   style:VCGlassStyleClear
-                                                              tintColor:nil
+                                                              tintColor:[UIColor colorWithRed:0.91 green:0.96 blue:1.00 alpha:0.65]
                                                             interactive:NO];
     UILabel *valLbl = [[UILabel alloc] init];
     valLbl.font = [UIFont monospacedDigitSystemFontOfSize:22 weight:UIFontWeightBold];
-    valLbl.textColor = [UIColor whiteColor];
+    valLbl.textColor = [VCGlassKit primaryBlue];
     valLbl.text = @"0";
 
     UILabel *capLbl = [[UILabel alloc] init];
     capLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightMedium];
-    capLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.65];
+    capLbl.textColor = [VCGlassKit secondarySlateText];
     capLbl.text = title;
 
     UIStackView *st = [[UIStackView alloc] initWithArrangedSubviews:@[valLbl, capLbl]];
@@ -288,11 +305,11 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.tag = tag;
     [btn setTitle:title forState:UIControlStateNormal];
-    [btn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    [btn setTitleColor:(active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]) forState:UIControlStateNormal];
     btn.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
     btn.backgroundColor = active
-        ? [UIColor colorWithRed:0.06 green:0.58 blue:0.95 alpha:0.88]
-        : [[UIColor whiteColor] colorWithAlphaComponent:0.12];
+        ? [VCGlassKit primaryBlue]
+        : [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.10];
     btn.layer.cornerRadius = 14.0;
     btn.layer.cornerCurve = kCACornerCurveContinuous;
     btn.contentEdgeInsets = UIEdgeInsetsMake(7, 8, 7, 8);
@@ -308,12 +325,12 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UILabel *t = [[UILabel alloc] init];
     t.text = title;
     t.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    t.textColor = [UIColor whiteColor];
+    t.textColor = [VCGlassKit deepNavyText];
 
     UILabel *sub = [[UILabel alloc] init];
     sub.text = subtitle;
     sub.font = [UIFont systemFontOfSize:11.5];
-    sub.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.65];
+    sub.textColor = [VCGlassKit secondarySlateText];
     sub.numberOfLines = 0;
 
     [textStack addArrangedSubview:t];
@@ -321,7 +338,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     UISwitch *sw = [[UISwitch alloc] init];
     sw.on = on;
-    sw.onTintColor = [UIColor colorWithRed:0.19 green:0.85 blue:0.52 alpha:1.0];
+    sw.onTintColor = [VCGlassKit primaryBlue];
     [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
     [sw setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
 
@@ -335,13 +352,15 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 #pragma mark - Tab 0: Dashboard
 
 - (void)buildDashboardTabForPreset:(VCRoutinePreset *)preset {
-    // Card 1: Live PiP HUD Preview + Main Transport Controls
+    // Card 1: Live Blue & White PiP Preview + Transport Controls
     UIStackView *heroStack = nil;
     UIView *heroCard = [self makeGlassCardWithStack:&heroStack tint:nil];
 
     UIView *pipWrap = [[UIView alloc] init];
     pipWrap.layer.cornerRadius = 18.0;
     pipWrap.layer.cornerCurve = kCACornerCurveContinuous;
+    pipWrap.layer.borderWidth = 1.0;
+    pipWrap.layer.borderColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.16].CGColor;
     pipWrap.clipsToBounds = YES;
     pipWrap.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -361,7 +380,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     UILabel *statusLbl = [[UILabel alloc] init];
     statusLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    statusLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.8];
+    statusLbl.textColor = [VCGlassKit secondarySlateText];
     statusLbl.textAlignment = NSTextAlignmentCenter;
     statusLbl.numberOfLines = 2;
     statusLbl.text = @"待机中 · 点开始后将自动开启语音控制";
@@ -375,14 +394,16 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     VCGlassButton *runBtn = [[VCGlassButton alloc] initWithTitle:@"开始挂机"
                                                       symbolName:@"play.fill"
-                                                       tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.45 alpha:0.55]];
+                                                       tintColor:[VCGlassKit primaryBlue]
+                                                 foregroundColor:[UIColor whiteColor]];
     [runBtn addTarget:self action:@selector(tapPrimaryRun) forControlEvents:UIControlEventTouchUpInside];
     [runBtn.heightAnchor constraintEqualToConstant:52].active = YES;
     self.primaryRunBtn = runBtn;
 
     VCGlassButton *stopBtn = [[VCGlassButton alloc] initWithTitle:@"停止"
                                                        symbolName:@"stop.fill"
-                                                        tintColor:[UIColor colorWithRed:0.95 green:0.25 blue:0.25 alpha:0.42]];
+                                                        tintColor:[UIColor colorWithRed:1.00 green:0.91 blue:0.91 alpha:0.90]
+                                                  foregroundColor:[UIColor colorWithRed:0.86 green:0.18 blue:0.18 alpha:1.0]];
     [stopBtn addTarget:self action:@selector(tapStop) forControlEvents:UIControlEventTouchUpInside];
     [stopBtn.heightAnchor constraintEqualToConstant:52].active = YES;
     [stopBtn.widthAnchor constraintEqualToConstant:104].active = YES;
@@ -394,7 +415,10 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     VCGlassButton *pipBtn = [[VCGlassButton alloc] initWithTitle:self.pipHUD.isPiPActive ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
                                                       symbolName:self.pipHUD.isPiPActive ? @"pip.exit" : @"pip.enter"
-                                                       tintColor:[UIColor colorWithRed:0.18 green:0.58 blue:1.0 alpha:0.35]];
+                                                       tintColor:self.pipHUD.isPiPActive
+                                                            ? [VCGlassKit primaryBlue]
+                                                            : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.86]
+                                                 foregroundColor:self.pipHUD.isPiPActive ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
     [pipBtn addTarget:self action:@selector(tapTogglePiP) forControlEvents:UIControlEventTouchUpInside];
     [pipBtn.heightAnchor constraintEqualToConstant:46].active = YES;
     self.pipToggleBtn = pipBtn;
@@ -421,13 +445,13 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UIStackView *autoStack = nil;
     UIView *autoCard = [self makeGlassCardWithStack:&autoStack
                                                tint:isRecStopClip
-                                                ? [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:0.28]
-                                                : [UIColor colorWithRed:0.20 green:0.45 blue:0.95 alpha:0.20]];
+                                                ? [UIColor colorWithRed:1.0 green:0.90 blue:0.90 alpha:0.85]
+                                                : [UIColor colorWithRed:0.94 green:0.98 blue:1.00 alpha:0.78]];
 
     UILabel *autoHdr = [[UILabel alloc] init];
     autoHdr.text = @"语音控制自动开关联动";
     autoHdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    autoHdr.textColor = [UIColor whiteColor];
+    autoHdr.textColor = [VCGlassKit deepNavyText];
     [autoStack addArrangedSubview:autoHdr];
 
     NSString *onSub = [NSString stringWithFormat:@"点「开始挂机」时自动运行快捷指令「%@」", preset.enableShortcutName];
@@ -454,14 +478,16 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     VCGlassButton *addEnableBtn = [[VCGlassButton alloc] initWithTitle:@"一键添加开启指令"
                                                             symbolName:@"plus.app.fill"
-                                                             tintColor:[UIColor colorWithRed:0.12 green:0.75 blue:0.48 alpha:0.42]];
+                                                             tintColor:[UIColor colorWithRed:0.87 green:0.94 blue:1.00 alpha:0.92]
+                                                       foregroundColor:[VCGlassKit primaryBlue]];
     addEnableBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     [addEnableBtn.heightAnchor constraintEqualToConstant:40].active = YES;
     [addEnableBtn addTarget:self action:@selector(installEnableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
 
     VCGlassButton *addDisableBtn = [[VCGlassButton alloc] initWithTitle:@"一键添加关闭指令"
                                                              symbolName:@"plus.app.fill"
-                                                              tintColor:[UIColor colorWithRed:0.95 green:0.35 blue:0.30 alpha:0.40]];
+                                                              tintColor:[UIColor colorWithRed:0.92 green:0.95 blue:1.00 alpha:0.92]
+                                                        foregroundColor:[UIColor colorWithRed:0.10 green:0.35 blue:0.82 alpha:1.0]];
     addDisableBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
     [addDisableBtn.heightAnchor constraintEqualToConstant:40].active = YES;
     [addDisableBtn addTarget:self action:@selector(installDisableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -480,7 +506,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
                                             tag:0
                                          action:@selector(recordStopVoiceClipTapped)];
     if (isRecStopClip) {
-        recStopBtn.backgroundColor = [UIColor colorWithRed:0.95 green:0.25 blue:0.25 alpha:0.92];
+        recStopBtn.backgroundColor = [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0];
+        [recStopBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     }
     UIButton *editNamesBtn = [self makeChipButton:@"改快捷指令名" active:NO tag:0 action:@selector(editShortcutNamesTapped)];
     [vcActionRow addArrangedSubview:recStopBtn];
@@ -494,19 +521,19 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     [self.contentStack addArrangedSubview:autoCard];
 
-    // Card 3: Anti-Detection Jitter & Playback Volume (TTS removed)
+    // Card 3: Anti-Detection Jitter & Playback Volume
     UIStackView *tuneStack = nil;
     UIView *tuneCard = [self makeGlassCardWithStack:&tuneStack tint:nil];
 
     UILabel *tuneHdr = [[UILabel alloc] init];
     tuneHdr.text = @"防检测与录音播报参数";
     tuneHdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    tuneHdr.textColor = [UIColor whiteColor];
+    tuneHdr.textColor = [VCGlassKit deepNavyText];
     [tuneStack addArrangedSubview:tuneHdr];
 
     UILabel *jLbl = [[UILabel alloc] init];
     jLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    jLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.85];
+    jLbl.textColor = [VCGlassKit secondarySlateText];
     jLbl.text = [NSString stringWithFormat:@"随机时间抖动: ±%.0f%%（避免固定节奏）", preset.timeJitterPercent * 100.0];
     self.jitterCaptionLabel = jLbl;
     [tuneStack addArrangedSubview:jLbl];
@@ -515,13 +542,13 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     jSlider.minimumValue = 0.0;
     jSlider.maximumValue = 0.40;
     jSlider.value = (float)preset.timeJitterPercent;
-    jSlider.minimumTrackTintColor = [UIColor colorWithRed:0.25 green:0.82 blue:1.0 alpha:1.0];
+    jSlider.minimumTrackTintColor = [VCGlassKit primaryBlue];
     [jSlider addTarget:self action:@selector(jitterSliderChanged:) forControlEvents:UIControlEventValueChanged];
     [tuneStack addArrangedSubview:jSlider];
 
     UILabel *vLbl = [[UILabel alloc] init];
     vLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    vLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.85];
+    vLbl.textColor = [VCGlassKit secondarySlateText];
     vLbl.text = [NSString stringWithFormat:@"录音播报音量: %.0f%%（建议外放 35%%~65%%）", preset.playbackVolume * 100.0];
     self.volumeCaptionLabel = vLbl;
     [tuneStack addArrangedSubview:vLbl];
@@ -530,7 +557,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     vSlider.minimumValue = 0.20;
     vSlider.maximumValue = 1.0;
     vSlider.value = preset.playbackVolume;
-    vSlider.minimumTrackTintColor = [UIColor colorWithRed:0.19 green:0.85 blue:0.55 alpha:1.0];
+    vSlider.minimumTrackTintColor = [UIColor colorWithRed:0.15 green:0.65 blue:1.00 alpha:1.0];
     [vSlider addTarget:self action:@selector(volumeSliderChanged:) forControlEvents:UIControlEventValueChanged];
     [tuneStack addArrangedSubview:vSlider];
 
@@ -543,13 +570,13 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UILabel *limHdr = [[UILabel alloc] init];
     limHdr.text = @"切屏缓冲与定时自动停止";
     limHdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
-    limHdr.textColor = [UIColor whiteColor];
+    limHdr.textColor = [VCGlassKit deepNavyText];
     [limitStack addArrangedSubview:limHdr];
 
     UILabel *sdLbl = [[UILabel alloc] init];
     sdLbl.text = @"启动前切屏倒计时（给开启语音控制+进游戏留时间）";
     sdLbl.font = [UIFont systemFontOfSize:12];
-    sdLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
+    sdLbl.textColor = [VCGlassKit secondarySlateText];
     sdLbl.numberOfLines = 0;
     [limitStack addArrangedSubview:sdLbl];
 
@@ -566,7 +593,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UILabel *mcLbl = [[UILabel alloc] init];
     mcLbl.text = @"最大循环轮数（到达后自动停止并关闭语音控制）";
     mcLbl.font = [UIFont systemFontOfSize:12];
-    mcLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
+    mcLbl.textColor = [VCGlassKit secondarySlateText];
     [limitStack addArrangedSubview:mcLbl];
 
     UIStackView *mcRow = [[UIStackView alloc] init];
@@ -582,7 +609,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     UILabel *mmLbl = [[UILabel alloc] init];
     mmLbl.text = @"定时自动停止（到达后自动停止并关闭语音控制）";
     mmLbl.font = [UIFont systemFontOfSize:12];
-    mmLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
+    mmLbl.textColor = [VCGlassKit secondarySlateText];
     [limitStack addArrangedSubview:mmLbl];
 
     UIStackView *mmRow = [[UIStackView alloc] init];
@@ -608,13 +635,15 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     VCGlassButton *addStepBtn = [[VCGlassButton alloc] initWithTitle:@"添加录音步骤"
                                                           symbolName:@"plus.circle.fill"
-                                                           tintColor:[UIColor colorWithRed:0.08 green:0.65 blue:1.0 alpha:0.45]];
+                                                           tintColor:[VCGlassKit primaryBlue]
+                                                     foregroundColor:[UIColor whiteColor]];
     [addStepBtn.heightAnchor constraintEqualToConstant:48].active = YES;
     [addStepBtn addTarget:self action:@selector(addStepTapped) forControlEvents:UIControlEventTouchUpInside];
 
     VCGlassButton *newPresetBtn = [[VCGlassButton alloc] initWithTitle:@"新建方案"
                                                             symbolName:@"folder.badge.plus"
-                                                             tintColor:[UIColor colorWithRed:0.52 green:0.35 blue:0.98 alpha:0.42]];
+                                                             tintColor:[UIColor colorWithWhite:1.0 alpha:0.86]
+                                                       foregroundColor:[VCGlassKit primaryBlue]];
     [newPresetBtn.heightAnchor constraintEqualToConstant:48].active = YES;
     [newPresetBtn addTarget:self action:@selector(createNewPresetTapped) forControlEvents:UIControlEventTouchUpInside];
 
@@ -623,9 +652,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [self.contentStack addArrangedSubview:topRow];
 
     UILabel *tip = [[UILabel alloc] init];
-    tip.text = @"纯真人录音模式：点击每张卡片的「🎙 开始录音」，清晰念出你在系统语音控制里保存的手势名称（约 1 秒），再点停止即可保存。";
+    tip.text = @"纯真人录音模式：点击每张卡片的「开始录制声音」，清晰念出你在系统语音控制里保存的手势名称（约 1 秒），再点停止即可保存。";
     tip.font = [UIFont systemFontOfSize:12.5];
-    tip.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.70];
+    tip.textColor = [VCGlassKit secondarySlateText];
     tip.numberOfLines = 0;
     [self.contentStack addArrangedSubview:tip];
 
@@ -636,8 +665,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
         UIStackView *sStack = nil;
         UIColor *cardTint = isRecThis
-            ? [UIColor colorWithRed:1.0 green:0.22 blue:0.22 alpha:0.30]
-            : (hasRec ? [UIColor colorWithRed:0.10 green:0.70 blue:0.48 alpha:0.15] : nil);
+            ? [UIColor colorWithRed:1.00 green:0.91 blue:0.91 alpha:0.88]
+            : (hasRec ? [UIColor colorWithRed:0.93 green:0.98 blue:1.00 alpha:0.82] : nil);
         UIView *card = [self makeGlassCardWithStack:&sStack tint:cardTint];
 
         UIStackView *hdr = [[UIStackView alloc] init];
@@ -648,12 +677,12 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         UILabel *title = [[UILabel alloc] init];
         title.text = [NSString stringWithFormat:@"#%lu 「%@」", (unsigned long)(i + 1), step.label];
         title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
-        title.textColor = [UIColor whiteColor];
+        title.textColor = [VCGlassKit deepNavyText];
 
         UISwitch *sw = [[UISwitch alloc] init];
         sw.on = step.isEnabled;
         sw.tag = (NSInteger)i;
-        sw.onTintColor = [UIColor colorWithRed:0.19 green:0.85 blue:0.52 alpha:1.0];
+        sw.onTintColor = [VCGlassKit primaryBlue];
         [sw addTarget:self action:@selector(stepSwitchChanged:) forControlEvents:UIControlEventValueChanged];
 
         [hdr addArrangedSubview:title];
@@ -663,31 +692,30 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         UILabel *meta = [[UILabel alloc] init];
         if (isRecThis) {
             meta.text = @"🔴 正在录音... 请清晰念出你的语音控制口令";
-            meta.textColor = [UIColor colorWithRed:1.0 green:0.45 blue:0.40 alpha:1.0];
+            meta.textColor = [UIColor colorWithRed:0.88 green:0.18 blue:0.18 alpha:1.0];
         } else if (hasRec) {
             meta.text = [NSString stringWithFormat:@"🎙 已录音 (%.1fs)  ·  播报后等待 %.1f 秒",
                          MAX(0.3, step.recordingDuration), step.waitAfterSeconds];
-            meta.textColor = [UIColor colorWithRed:0.26 green:0.88 blue:0.58 alpha:1.0];
+            meta.textColor = [VCGlassKit primaryBlue];
         } else {
             meta.text = [NSString stringWithFormat:@"⚠ 尚未录制声音  ·  播报后等待 %.1f 秒", step.waitAfterSeconds];
-            meta.textColor = [UIColor colorWithRed:1.0 green:0.72 blue:0.22 alpha:1.0];
+            meta.textColor = [UIColor colorWithRed:0.82 green:0.46 blue:0.04 alpha:1.0];
         }
         meta.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
         [sStack addArrangedSubview:meta];
 
-        // Prominent Liquid Glass Record Button
         VCGlassButton *recMainBtn = [[VCGlassButton alloc]
             initWithTitle:(isRecThis ? @"停止并保存录音" : (hasRec ? @"重新录制声音" : @"点击开始录制声音"))
                symbolName:(isRecThis ? @"stop.circle.fill" : @"mic.circle.fill")
                 tintColor:(isRecThis
-                           ? [UIColor colorWithRed:0.96 green:0.24 blue:0.24 alpha:0.65]
-                           : [UIColor colorWithRed:0.12 green:0.62 blue:1.0 alpha:0.45])];
+                           ? [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0]
+                           : [VCGlassKit primaryBlue])
+          foregroundColor:[UIColor whiteColor]];
         recMainBtn.tag = (NSInteger)i;
         [recMainBtn.heightAnchor constraintEqualToConstant:46].active = YES;
         [recMainBtn addTarget:self action:@selector(recordStepVoiceTapped:) forControlEvents:UIControlEventTouchUpInside];
         [sStack addArrangedSubview:recMainBtn];
 
-        // Secondary action pills: Test / Edit / Delete
         UIStackView *actions = [[UIStackView alloc] init];
         actions.axis = UILayoutConstraintAxisHorizontal;
         actions.spacing = 8.0;
@@ -701,7 +729,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
         if (preset.steps.count > 1) {
             UIButton *delBtn = [self makeChipButton:@"删除" active:NO tag:(NSInteger)i action:@selector(deleteStepTapped:)];
-            delBtn.backgroundColor = [UIColor colorWithRed:0.85 green:0.22 blue:0.22 alpha:0.55];
+            delBtn.backgroundColor = [UIColor colorWithRed:0.96 green:0.24 blue:0.24 alpha:0.12];
+            [delBtn setTitleColor:[UIColor colorWithRed:0.84 green:0.18 blue:0.18 alpha:1.0] forState:UIControlStateNormal];
             [actions addArrangedSubview:delBtn];
         }
         [sStack addArrangedSubview:actions];
@@ -718,44 +747,44 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
             @"num": @"01",
             @"title": @"一键添加两条语音控制快捷指令",
             @"body": @"直接点下方两个按钮，在系统弹窗里点「添加快捷指令」即可完成导入（只需导入一次，以后点「开始挂机」和「停止」都会自动触发）。\n小技巧：导入后可在「开启语音控制」里追加第 2 步「打开 App → 你的游戏」，点开始就能自动开声控并直达游戏！",
-            @"color": [UIColor colorWithRed:0.08 green:0.65 blue:1.0 alpha:0.35],
+            @"tint": [UIColor colorWithRed:0.91 green:0.96 blue:1.00 alpha:0.82],
             @"showInstall": @YES,
         },
         @{
             @"num": @"02",
             @"title": @"在游戏内录制语音控制手势",
             @"body": @"打开目标游戏，开启语音控制后对着手机说「开始录制手势」，正常点击/滑动一遍（可连续做多轮），说完「停止录制手势」后命名保存（例如「刷图」或「go」）。",
-            @"color": [UIColor colorWithRed:0.52 green:0.35 blue:0.98 alpha:0.35],
+            @"tint": [UIColor colorWithRed:0.96 green:0.98 blue:1.00 alpha:0.80],
         },
         @{
             @"num": @"03",
             @"title": @"在本 App 录制真人触发声音",
             @"body": @"切换到「口令录音」点「点击开始录制声音」，清晰念一遍刚才的手势名（约 1 秒）。若使用定时/定次自动结束，顺便在「主控台」点「🎙 录关闭语音控制」念一句「关闭语音控制」，挂机结束时即使在游戏里也会自动关闭声控。",
-            @"color": [UIColor colorWithRed:0.15 green:0.78 blue:0.52 alpha:0.35],
+            @"tint": [UIColor colorWithRed:0.93 green:0.97 blue:1.00 alpha:0.80],
         },
         @{
             @"num": @"04",
             @"title": @"一键开始挂机与画中画悬浮控制",
             @"body": @"在「主控台」点「开始挂机」即可自动开启语音控制并进入循环；点「开启游戏画中画悬浮窗」可在游戏画面角落实时查看轮数并随时暂停；点「停止」会自动关闭语音控制。",
-            @"color": [UIColor colorWithRed:1.0 green:0.58 blue:0.10 alpha:0.35],
+            @"tint": [UIColor colorWithRed:0.96 green:0.98 blue:1.00 alpha:0.80],
         },
     ];
 
     for (NSDictionary *info in steps) {
         UIStackView *st = nil;
-        UIView *card = [self makeGlassCardWithStack:&st tint:info[@"color"]];
+        UIView *card = [self makeGlassCardWithStack:&st tint:info[@"tint"]];
 
         UILabel *hdr = [[UILabel alloc] init];
         hdr.text = [NSString stringWithFormat:@"STEP %@ · %@", info[@"num"], info[@"title"]];
         hdr.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightBold];
-        hdr.textColor = [UIColor whiteColor];
+        hdr.textColor = [VCGlassKit primaryBlue];
         hdr.numberOfLines = 0;
         [st addArrangedSubview:hdr];
 
         UILabel *body = [[UILabel alloc] init];
         body.text = info[@"body"];
         body.font = [UIFont systemFontOfSize:13.5];
-        body.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.86];
+        body.textColor = [VCGlassKit deepNavyText];
         body.numberOfLines = 0;
         [st addArrangedSubview:body];
 
@@ -767,14 +796,16 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
             VCGlassButton *b1 = [[VCGlassButton alloc] initWithTitle:@"一键添加开启指令"
                                                           symbolName:@"plus.app.fill"
-                                                           tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.48 alpha:0.52]];
+                                                           tintColor:[VCGlassKit primaryBlue]
+                                                     foregroundColor:[UIColor whiteColor]];
             b1.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
             [b1.heightAnchor constraintEqualToConstant:42].active = YES;
             [b1 addTarget:self action:@selector(installEnableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
 
             VCGlassButton *b2 = [[VCGlassButton alloc] initWithTitle:@"一键添加关闭指令"
                                                           symbolName:@"plus.app.fill"
-                                                           tintColor:[UIColor colorWithRed:0.95 green:0.32 blue:0.28 alpha:0.50]];
+                                                           tintColor:[UIColor colorWithWhite:1.0 alpha:0.90]
+                                                     foregroundColor:[VCGlassKit primaryBlue]];
             b2.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
             [b2.heightAnchor constraintEqualToConstant:42].active = YES;
             [b2 addTarget:self action:@selector(installDisableShortcutTapped) forControlEvents:UIControlEventTouchUpInside];
@@ -794,13 +825,15 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
     VCGlassButton *openShortcutsBtn = [[VCGlassButton alloc] initWithTitle:@"打开快捷指令"
                                                                 symbolName:@"square.stack.3d.up.fill"
-                                                                 tintColor:[UIColor colorWithRed:0.48 green:0.32 blue:0.98 alpha:0.50]];
+                                                                 tintColor:[VCGlassKit primaryBlue]
+                                                           foregroundColor:[UIColor whiteColor]];
     [openShortcutsBtn.heightAnchor constraintEqualToConstant:50].active = YES;
     [openShortcutsBtn addTarget:self action:@selector(openShortcutsApp) forControlEvents:UIControlEventTouchUpInside];
 
     VCGlassButton *openSettingsBtn = [[VCGlassButton alloc] initWithTitle:@"系统设置"
                                                                symbolName:@"gearshape.fill"
-                                                                tintColor:[UIColor colorWithRed:0.10 green:0.58 blue:1.0 alpha:0.48]];
+                                                                tintColor:[UIColor colorWithWhite:1.0 alpha:0.88]
+                                                          foregroundColor:[VCGlassKit primaryBlue]];
     [openSettingsBtn.heightAnchor constraintEqualToConstant:50].active = YES;
     [openSettingsBtn addTarget:self action:@selector(openSystemSettings) forControlEvents:UIControlEventTouchUpInside];
 
@@ -818,24 +851,32 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     if (snap.state == VCEngineStateRunning) {
         [self.primaryRunBtn updateTitle:@"暂停挂机"
                              symbolName:@"pause.fill"
-                              tintColor:[UIColor colorWithRed:1.0 green:0.62 blue:0.10 alpha:0.55]];
+                              tintColor:[UIColor colorWithRed:0.15 green:0.65 blue:1.00 alpha:1.0]
+                        foregroundColor:[UIColor whiteColor]];
         self.liveStatusLabel.text = [NSString stringWithFormat:@"运行中 · 下次播报「%@」倒计时 %.1fs",
                                      snap.currentPhrase, snap.countdownRemaining];
+        self.liveStatusLabel.textColor = [VCGlassKit primaryBlue];
     } else if (snap.state == VCEngineStateCountdown) {
         [self.primaryRunBtn updateTitle:@"暂停倒计时"
                              symbolName:@"pause.fill"
-                              tintColor:[UIColor colorWithRed:1.0 green:0.62 blue:0.10 alpha:0.55]];
+                              tintColor:[UIColor colorWithRed:0.15 green:0.65 blue:1.00 alpha:1.0]
+                        foregroundColor:[UIColor whiteColor]];
         self.liveStatusLabel.text = [NSString stringWithFormat:@"%.1fs 后开始播报 · 请切回游戏", snap.countdownRemaining];
+        self.liveStatusLabel.textColor = [VCGlassKit primaryBlue];
     } else if (snap.state == VCEngineStatePaused) {
         [self.primaryRunBtn updateTitle:@"继续挂机"
                              symbolName:@"play.fill"
-                              tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.45 alpha:0.55]];
+                              tintColor:[VCGlassKit primaryBlue]
+                        foregroundColor:[UIColor whiteColor]];
         self.liveStatusLabel.text = snap.statusNote ?: @"已暂停";
+        self.liveStatusLabel.textColor = [VCGlassKit secondarySlateText];
     } else {
         [self.primaryRunBtn updateTitle:@"开始挂机"
                              symbolName:@"play.fill"
-                              tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.45 alpha:0.55]];
+                              tintColor:[VCGlassKit primaryBlue]
+                        foregroundColor:[UIColor whiteColor]];
         self.liveStatusLabel.text = snap.statusNote ?: @"待机中 · 点开始后自动开启语音控制";
+        self.liveStatusLabel.textColor = [VCGlassKit secondarySlateText];
     }
 
     self.liveCycleValueLabel.text = snap.maxCycles > 0

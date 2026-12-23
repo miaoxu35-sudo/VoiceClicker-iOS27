@@ -1,6 +1,6 @@
 //
 //  VCGlassKit.m
-//  VoiceClicker
+//  VoiceClicker (iOS 27 Blue & White Liquid Glass Theme)
 //
 
 #import "VCGlassKit.h"
@@ -16,6 +16,22 @@
         supported = (NSClassFromString(@"UIGlassEffect") != Nil);
     });
     return supported;
+}
+
++ (UIColor *)primaryBlue {
+    return [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0]; // #007AFF
+}
+
++ (UIColor *)deepNavyText {
+    return [UIColor colorWithRed:0.06 green:0.11 blue:0.22 alpha:1.0]; // #0F1C38
+}
+
++ (UIColor *)secondarySlateText {
+    return [UIColor colorWithRed:0.32 green:0.41 blue:0.55 alpha:1.0]; // #52698C
+}
+
++ (UIColor *)softIceBlueTint {
+    return [UIColor colorWithRed:0.86 green:0.93 blue:1.00 alpha:0.55];
 }
 
 + (UIVisualEffect *)glassEffectWithStyle:(VCGlassStyle)style
@@ -42,7 +58,7 @@
             return (UIVisualEffect *)effect;
         }
     }
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialLight];
 }
 
 + (UIVisualEffectView *)glassSurfaceWithCornerRadius:(CGFloat)cornerRadius
@@ -56,12 +72,11 @@
     view.clipsToBounds = YES;
 
     if (![self supportsNativeLiquidGlass]) {
-        // Fallback specular glass rim & tint for pre-iOS 26 devices
         view.backgroundColor = tintColor
-            ? [tintColor colorWithAlphaComponent:0.22]
-            : [[UIColor whiteColor] colorWithAlphaComponent:0.08];
-        view.layer.borderWidth = 0.8;
-        view.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.22].CGColor;
+            ? tintColor
+            : [UIColor colorWithRed:1.0 green:1.0 blue:1.0 alpha:0.72];
+        view.layer.borderWidth = 1.0;
+        view.layer.borderColor = [UIColor colorWithRed:0.15 green:0.46 blue:0.95 alpha:0.14].CGColor;
     }
     return view;
 }
@@ -69,23 +84,21 @@
 + (void)applyModernScrollEdgeEffects:(UIScrollView *)scrollView {
     SEL topSel = NSSelectorFromString(@"topEdgeEffect");
     SEL bottomSel = NSSelectorFromString(@"bottomEdgeEffect");
+    Class styleCls = NSClassFromString(@"UIScrollEdgeEffectStyle");
+    SEL softSel = NSSelectorFromString(@"softStyle");
+    SEL setStyle = NSSelectorFromString(@"setStyle:");
+    if (!styleCls || ![styleCls respondsToSelector:softSel]) return;
+    id soft = ((id (*)(id, SEL))objc_msgSend)(styleCls, softSel);
+
     if ([scrollView respondsToSelector:topSel]) {
         id edge = ((id (*)(id, SEL))objc_msgSend)(scrollView, topSel);
-        SEL setStyle = NSSelectorFromString(@"setStyle:");
-        Class styleCls = NSClassFromString(@"UIScrollEdgeEffectStyle");
-        SEL softSel = NSSelectorFromString(@"softStyle");
-        if (edge && styleCls && [styleCls respondsToSelector:softSel] && [edge respondsToSelector:setStyle]) {
-            id soft = ((id (*)(id, SEL))objc_msgSend)(styleCls, softSel);
+        if (edge && [edge respondsToSelector:setStyle]) {
             ((void (*)(id, SEL, id))objc_msgSend)(edge, setStyle, soft);
         }
     }
     if ([scrollView respondsToSelector:bottomSel]) {
         id edge = ((id (*)(id, SEL))objc_msgSend)(scrollView, bottomSel);
-        SEL setStyle = NSSelectorFromString(@"setStyle:");
-        Class styleCls = NSClassFromString(@"UIScrollEdgeEffectStyle");
-        SEL softSel = NSSelectorFromString(@"softStyle");
-        if (edge && styleCls && [styleCls respondsToSelector:softSel] && [edge respondsToSelector:setStyle]) {
-            id soft = ((id (*)(id, SEL))objc_msgSend)(styleCls, softSel);
+        if (edge && [edge respondsToSelector:setStyle]) {
             ((void (*)(id, SEL, id))objc_msgSend)(edge, setStyle, soft);
         }
     }
@@ -105,13 +118,13 @@
 
 @end
 
-#pragma mark - VCAuroraBackgroundView
+#pragma mark - VCAuroraBackgroundView (Porcelain White & Sky Blue)
 
 @interface VCAuroraBackgroundView ()
 @property (nonatomic, strong) CAGradientLayer *baseGradient;
-@property (nonatomic, strong) CALayer *orbCyan;
-@property (nonatomic, strong) CALayer *orbViolet;
-@property (nonatomic, strong) CALayer *orbEmerald;
+@property (nonatomic, strong) CALayer *orbSky;
+@property (nonatomic, strong) CALayer *orbAzure;
+@property (nonatomic, strong) CALayer *orbIce;
 @end
 
 @implementation VCAuroraBackgroundView
@@ -123,21 +136,21 @@
 
         _baseGradient = [CAGradientLayer layer];
         _baseGradient.colors = @[
-            (id)[UIColor colorWithRed:0.04 green:0.06 blue:0.13 alpha:1.0].CGColor,
-            (id)[UIColor colorWithRed:0.06 green:0.09 blue:0.19 alpha:1.0].CGColor,
-            (id)[UIColor colorWithRed:0.03 green:0.05 blue:0.10 alpha:1.0].CGColor,
+            (id)[UIColor colorWithRed:0.92 green:0.96 blue:1.00 alpha:1.0].CGColor, // Soft Sky Tint
+            (id)[UIColor colorWithRed:0.98 green:0.99 blue:1.00 alpha:1.0].CGColor, // Porcelain White
+            (id)[UIColor colorWithRed:0.89 green:0.94 blue:1.00 alpha:1.0].CGColor, // Cool Ice Blue
         ];
-        _baseGradient.startPoint = CGPointMake(0.1, 0.0);
-        _baseGradient.endPoint = CGPointMake(0.9, 1.0);
+        _baseGradient.startPoint = CGPointMake(0.0, 0.0);
+        _baseGradient.endPoint = CGPointMake(1.0, 1.0);
         [self.layer addSublayer:_baseGradient];
 
-        _orbCyan = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.05 green:0.65 blue:1.0 alpha:0.34] radius:200];
-        _orbViolet = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.48 green:0.25 blue:0.96 alpha:0.30] radius:220];
-        _orbEmerald = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.12 green:0.84 blue:0.56 alpha:0.26] radius:190];
+        _orbSky   = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.18 green:0.62 blue:1.00 alpha:0.26] radius:210];
+        _orbAzure = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.00 green:0.44 blue:0.98 alpha:0.20] radius:230];
+        _orbIce   = [self makeGlowOrbWithColor:[UIColor colorWithRed:0.35 green:0.80 blue:1.00 alpha:0.24] radius:200];
 
-        [self.layer addSublayer:_orbCyan];
-        [self.layer addSublayer:_orbViolet];
-        [self.layer addSublayer:_orbEmerald];
+        [self.layer addSublayer:_orbSky];
+        [self.layer addSublayer:_orbAzure];
+        [self.layer addSublayer:_orbIce];
 
         [self startAmbientDrift];
     }
@@ -162,36 +175,37 @@
     self.baseGradient.frame = self.bounds;
     CGFloat w = self.bounds.size.width;
     CGFloat h = self.bounds.size.height;
-    self.orbCyan.position = CGPointMake(w * 0.18, h * 0.16);
-    self.orbViolet.position = CGPointMake(w * 0.85, h * 0.42);
-    self.orbEmerald.position = CGPointMake(w * 0.30, h * 0.82);
+    self.orbSky.position = CGPointMake(w * 0.16, h * 0.14);
+    self.orbAzure.position = CGPointMake(w * 0.86, h * 0.44);
+    self.orbIce.position = CGPointMake(w * 0.25, h * 0.84);
 }
 
 - (void)startAmbientDrift {
     CABasicAnimation *drift1 = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
-    drift1.fromValue = @(-22);
-    drift1.toValue = @(28);
-    drift1.duration = 7.0;
+    drift1.fromValue = @(-20);
+    drift1.toValue = @(26);
+    drift1.duration = 7.5;
     drift1.autoreverses = YES;
     drift1.repeatCount = HUGE_VALF;
     drift1.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [self.orbCyan addAnimation:drift1 forKey:@"drift1"];
+    [self.orbSky addAnimation:drift1 forKey:@"drift1"];
 
     CABasicAnimation *drift2 = [CABasicAnimation animationWithKeyPath:@"transform.translation.x"];
-    drift2.fromValue = @(20);
-    drift2.toValue = @(-28);
+    drift2.fromValue = @(18);
+    drift2.toValue = @(-26);
     drift2.duration = 9.0;
     drift2.autoreverses = YES;
     drift2.repeatCount = HUGE_VALF;
     drift2.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-    [self.orbViolet addAnimation:drift2 forKey:@"drift2"];
+    [self.orbAzure addAnimation:drift2 forKey:@"drift2"];
 }
 
 - (void)setActiveAccent:(BOOL)running {
     [CATransaction begin];
     [CATransaction setAnimationDuration:0.5];
-    self.orbEmerald.opacity = running ? 1.0f : 0.45f;
-    self.orbCyan.opacity = running ? 0.95f : 0.7f;
+    self.orbSky.opacity = running ? 1.0f : 0.72f;
+    self.orbAzure.opacity = running ? 1.0f : 0.65f;
+    self.orbIce.opacity = running ? 1.0f : 0.55f;
     [CATransaction commit];
 }
 
@@ -211,8 +225,20 @@
 - (instancetype)initWithTitle:(NSString *)title
                    symbolName:(nullable NSString *)symbolName
                     tintColor:(nullable UIColor *)tintColor {
+    return [self initWithTitle:title symbolName:symbolName tintColor:tintColor foregroundColor:[UIColor whiteColor]];
+}
+
+- (instancetype)initWithTitle:(NSString *)title
+                   symbolName:(nullable NSString *)symbolName
+                    tintColor:(nullable UIColor *)tintColor
+              foregroundColor:(nullable UIColor *)foregroundColor {
     self = [super initWithFrame:CGRectZero];
     if (self) {
+        self.layer.shadowColor = [UIColor colorWithRed:0.05 green:0.25 blue:0.65 alpha:1.0].CGColor;
+        self.layer.shadowOpacity = 0.12;
+        self.layer.shadowRadius = 10.0;
+        self.layer.shadowOffset = CGSizeMake(0, 4);
+
         _glassView = [VCGlassKit glassSurfaceWithCornerRadius:22.0
                                                         style:VCGlassStyleRegular
                                                     tintColor:tintColor
@@ -222,16 +248,14 @@
         [self addSubview:_glassView];
 
         _iconView = [[UIImageView alloc] init];
-        _iconView.tintColor = [UIColor whiteColor];
         _iconView.contentMode = UIViewContentModeScaleAspectFit;
 
         _titleLabel = [[UILabel alloc] init];
         _titleLabel.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightSemibold];
-        _titleLabel.textColor = [UIColor whiteColor];
 
         _stack = [[UIStackView alloc] initWithArrangedSubviews:@[_iconView, _titleLabel]];
         _stack.axis = UILayoutConstraintAxisHorizontal;
-        _stack.spacing = 8.0;
+        _stack.spacing = 7.0;
         _stack.alignment = UIStackViewAlignmentCenter;
         _stack.userInteractionEnabled = NO;
         _stack.translatesAutoresizingMaskIntoConstraints = NO;
@@ -245,11 +269,11 @@
 
             [_stack.centerXAnchor constraintEqualToAnchor:_glassView.contentView.centerXAnchor],
             [_stack.centerYAnchor constraintEqualToAnchor:_glassView.contentView.centerYAnchor],
-            [_stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:_glassView.contentView.leadingAnchor constant:14],
-            [_stack.trailingAnchor constraintLessThanOrEqualToAnchor:_glassView.contentView.trailingAnchor constant:-14],
+            [_stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:_glassView.contentView.leadingAnchor constant:12],
+            [_stack.trailingAnchor constraintLessThanOrEqualToAnchor:_glassView.contentView.trailingAnchor constant:-12],
         ]];
 
-        [self updateTitle:title symbolName:symbolName tintColor:tintColor];
+        [self updateTitle:title symbolName:symbolName tintColor:tintColor foregroundColor:foregroundColor];
     }
     return self;
 }
@@ -261,9 +285,20 @@
 }
 
 - (void)updateTitle:(NSString *)title symbolName:(nullable NSString *)symbolName tintColor:(nullable UIColor *)tintColor {
+    [self updateTitle:title symbolName:symbolName tintColor:tintColor foregroundColor:self.titleLabel.textColor ?: [UIColor whiteColor]];
+}
+
+- (void)updateTitle:(NSString *)title
+         symbolName:(nullable NSString *)symbolName
+          tintColor:(nullable UIColor *)tintColor
+    foregroundColor:(nullable UIColor *)foregroundColor {
+    UIColor *fg = foregroundColor ?: [UIColor whiteColor];
     self.titleLabel.text = title;
+    self.titleLabel.textColor = fg;
+    self.iconView.tintColor = fg;
+
     if (symbolName.length > 0) {
-        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:16 weight:UIImageSymbolWeightSemibold];
+        UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:15.5 weight:UIImageSymbolWeightSemibold];
         self.iconView.image = [UIImage systemImageNamed:symbolName withConfiguration:cfg];
         self.iconView.hidden = NO;
     } else {
@@ -272,9 +307,7 @@
     }
     self.glassView.effect = [VCGlassKit glassEffectWithStyle:VCGlassStyleRegular tintColor:tintColor interactive:YES];
     if (![VCGlassKit supportsNativeLiquidGlass]) {
-        self.glassView.backgroundColor = tintColor
-            ? [tintColor colorWithAlphaComponent:0.35]
-            : [[UIColor whiteColor] colorWithAlphaComponent:0.12];
+        self.glassView.backgroundColor = tintColor ?: [UIColor colorWithWhite:1.0 alpha:0.82];
     }
 }
 
@@ -293,7 +326,7 @@
 
 @end
 
-#pragma mark - VCGlassTabBar
+#pragma mark - VCGlassTabBar (Blue & White Floating Capsule)
 
 @interface VCGlassTabBar ()
 @property (nonatomic, assign, readwrite) NSInteger selectedIndex;
@@ -310,20 +343,20 @@
         _buttons = [NSMutableArray array];
         _selectedIndex = 0;
 
-        self.layer.shadowColor = [UIColor blackColor].CGColor;
-        self.layer.shadowOpacity = 0.35;
-        self.layer.shadowRadius = 18.0;
+        self.layer.shadowColor = [UIColor colorWithRed:0.06 green:0.28 blue:0.68 alpha:1.0].CGColor;
+        self.layer.shadowOpacity = 0.16;
+        self.layer.shadowRadius = 20.0;
         self.layer.shadowOffset = CGSizeMake(0, 8);
 
         _capsuleView = [VCGlassKit glassSurfaceWithCornerRadius:31.0
                                                           style:VCGlassStyleRegular
-                                                      tintColor:nil
+                                                      tintColor:[UIColor colorWithWhite:1.0 alpha:0.75]
                                                     interactive:YES];
         _capsuleView.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_capsuleView];
 
         _selectionPill = [[UIView alloc] init];
-        _selectionPill.backgroundColor = [[UIColor whiteColor] colorWithAlphaComponent:0.18];
+        _selectionPill.backgroundColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.14];
         _selectionPill.layer.cornerRadius = 24.0;
         _selectionPill.layer.cornerCurve = kCACornerCurveContinuous;
         _selectionPill.userInteractionEnabled = NO;
@@ -346,7 +379,6 @@
                 [btn setImage:[UIImage systemImageNamed:symbols[i] withConfiguration:symCfg] forState:UIControlStateNormal];
             }
             btn.titleLabel.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
-            btn.tintColor = [UIColor whiteColor];
             btn.imageEdgeInsets = UIEdgeInsetsMake(0, 0, 0, 5);
             [btn addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
             [_buttons addObject:btn];
@@ -395,9 +427,7 @@
     for (NSUInteger i = 0; i < self.buttons.count; i++) {
         UIButton *btn = self.buttons[i];
         BOOL selected = ((NSInteger)i == self.selectedIndex);
-        UIColor *c = selected
-            ? [UIColor colorWithRed:0.30 green:0.86 blue:1.0 alpha:1.0]
-            : [[UIColor whiteColor] colorWithAlphaComponent:0.65];
+        UIColor *c = selected ? [VCGlassKit primaryBlue] : [VCGlassKit secondarySlateText];
         [btn setTitleColor:c forState:UIControlStateNormal];
         btn.tintColor = c;
     }

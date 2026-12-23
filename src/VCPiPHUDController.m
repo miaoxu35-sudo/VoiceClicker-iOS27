@@ -45,7 +45,7 @@ static const int kHUDHeight = 190;
     self = [super init];
     if (self) {
         _bufferView = [[VCSampleBufferPreviewView alloc] initWithFrame:CGRectMake(0, 0, kHUDWidth, kHUDHeight)];
-        _bufferView.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.15 alpha:1.0];
+        _bufferView.backgroundColor = [UIColor colorWithRed:0.93 green:0.97 blue:1.0 alpha:1.0];
         _bufferView.displayLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
         _isCurrentlyPlaying = NO;
     }
@@ -214,40 +214,43 @@ static const int kHUDHeight = 190;
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
 
-    // Rich Liquid-Glass-inspired dark translucent card background
+    // Crisp porcelain-white to soft sky-blue Liquid Glass HUD background
     NSArray *bgColors = @[
-        (id)[UIColor colorWithRed:0.06 green:0.10 blue:0.20 alpha:1.0].CGColor,
-        (id)[UIColor colorWithRed:0.09 green:0.15 blue:0.28 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.97 green:0.99 blue:1.00 alpha:1.0].CGColor,
+        (id)[UIColor colorWithRed:0.87 green:0.94 blue:1.00 alpha:1.0].CGColor,
     ];
     CGGradientRef grad = CGGradientCreateWithColors(cs, (__bridge CFArrayRef)bgColors, NULL);
     CGContextDrawLinearGradient(ctx, grad, CGPointZero, CGPointMake(rect.size.width, rect.size.height), 0);
     CGGradientRelease(grad);
     CGColorSpaceRelease(cs);
 
-    // Subtle glass specular border
+    // Subtle blue specular border
     UIBezierPath *border = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(rect, 6, 6) cornerRadius:22];
-    [[[UIColor whiteColor] colorWithAlphaComponent:0.18] setStroke];
-    border.lineWidth = 1.5;
+    [[UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.24] setStroke];
+    border.lineWidth = 1.8;
     [border stroke];
 
+    UIColor *navyText = [UIColor colorWithRed:0.06 green:0.11 blue:0.22 alpha:1.0];
+    UIColor *slateText = [UIColor colorWithRed:0.30 green:0.41 blue:0.56 alpha:1.0];
+
     // Status pill color & title
-    UIColor *accent = [UIColor colorWithRed:0.30 green:0.86 blue:1.0 alpha:1.0];
+    UIColor *accent = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0];
     NSString *statusTitle = @"待机中";
     if (snap.state == VCEngineStateRunning) {
-        accent = [UIColor colorWithRed:0.19 green:0.86 blue:0.46 alpha:1.0];
+        accent = [UIColor colorWithRed:0.04 green:0.66 blue:0.42 alpha:1.0];
         statusTitle = @"● 声控运行中";
     } else if (snap.state == VCEngineStateCountdown) {
-        accent = [UIColor colorWithRed:1.0 green:0.68 blue:0.12 alpha:1.0];
+        accent = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0];
         statusTitle = @"● 即将启动";
     } else if (snap.state == VCEngineStatePaused) {
-        accent = [UIColor colorWithRed:1.0 green:0.45 blue:0.35 alpha:1.0];
+        accent = [UIColor colorWithRed:0.92 green:0.46 blue:0.05 alpha:1.0];
         statusTitle = @"⏸ 已暂停";
     }
 
     // Status pill badge top-left
-    CGRect pillRect = CGRectMake(20, 18, 154, 32);
+    CGRect pillRect = CGRectMake(20, 18, 156, 32);
     UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:pillRect cornerRadius:16];
-    [[accent colorWithAlphaComponent:0.22] setFill];
+    [[accent colorWithAlphaComponent:0.14] setFill];
     [pill fill];
     [statusTitle drawInRect:CGRectMake(32, 24, 140, 24)
              withAttributes:@{
@@ -264,16 +267,16 @@ static const int kHUDHeight = 190;
     [cycleText drawInRect:CGRectMake(190, 23, rect.size.width - 212, 26)
            withAttributes:@{
                NSFontAttributeName: [UIFont monospacedDigitSystemFontOfSize:17 weight:UIFontWeightBold],
-               NSForegroundColorAttributeName: [UIColor whiteColor],
+               NSForegroundColorAttributeName: navyText,
                NSParagraphStyleAttributeName: rightAlign,
            }];
 
     // Main Phrase
-    NSString *phraseLine = [NSString stringWithFormat:@"口令 「%@」", snap.currentPhrase ?: @"--"];
+    NSString *phraseLine = [NSString stringWithFormat:@"录音 「%@」", snap.currentPhrase ?: @"--"];
     [phraseLine drawInRect:CGRectMake(22, 66, rect.size.width - 44, 42)
             withAttributes:@{
                 NSFontAttributeName: [UIFont boldSystemFontOfSize:28],
-                NSForegroundColorAttributeName: [UIColor whiteColor],
+                NSForegroundColorAttributeName: navyText,
             }];
 
     // Countdown subtitle
@@ -285,18 +288,18 @@ static const int kHUDHeight = 190;
     } else if (snap.state == VCEngineStatePaused) {
         subText = @"点下方播放键恢复声控循环";
     } else {
-        subText = @"返回 App 点「开始挂机」即可自动运行";
+        subText = @"点「开始挂机」自动开启语音控制";
     }
     [subText drawInRect:CGRectMake(22, 114, rect.size.width - 44, 24)
          withAttributes:@{
              NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightMedium],
-             NSForegroundColorAttributeName: [[UIColor whiteColor] colorWithAlphaComponent:0.78],
+             NSForegroundColorAttributeName: slateText,
          }];
 
     // Progress bar at bottom
     CGRect trackRect = CGRectMake(22, 152, rect.size.width - 44, 12);
     UIBezierPath *track = [UIBezierPath bezierPathWithRoundedRect:trackRect cornerRadius:6];
-    [[[UIColor whiteColor] colorWithAlphaComponent:0.15] setFill];
+    [[UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.14] setFill];
     [track fill];
 
     CGFloat progress = 0.0;

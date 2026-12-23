@@ -1,10 +1,6 @@
 //
 //  VCGlassKit.h
-//  VoiceClicker
-//
-//  Native iOS 26/27 Liquid Glass (UIGlassEffect / UIGlassContainerEffect)
-//  UIKit helpers with smooth graceful fallback for older iOS versions,
-//  plus luminous aurora backdrop and floating capsule controls.
+//  VoiceClicker (iOS 27 Blue & White Liquid Glass Theme)
 //
 
 #import <UIKit/UIKit.h>
@@ -21,12 +17,18 @@ typedef NS_ENUM(NSInteger, VCGlassStyle) {
 /// Returns YES if the runtime OS provides native iOS 26/27 UIGlassEffect.
 + (BOOL)supportsNativeLiquidGlass;
 
-/// Creates a native UIGlassEffect (iOS 26/27) or falls back to system ultra-thin dark material.
+/// Theme palette helpers (Blue & White iOS 27 aesthetic)
++ (UIColor *)primaryBlue;
++ (UIColor *)deepNavyText;
++ (UIColor *)secondarySlateText;
++ (UIColor *)softIceBlueTint;
+
+/// Creates a native UIGlassEffect (iOS 26/27) or falls back to light ultra-thin material.
 + (UIVisualEffect *)glassEffectWithStyle:(VCGlassStyle)style
                                tintColor:(nullable UIColor *)tintColor
                              interactive:(BOOL)interactive;
 
-/// Creates a UIVisualEffectView configured with Liquid Glass, continuous corners, and subtle specular border.
+/// Creates a UIVisualEffectView configured with light Liquid Glass, continuous corners, and subtle blue-white rim.
 + (UIVisualEffectView *)glassSurfaceWithCornerRadius:(CGFloat)cornerRadius
                                                style:(VCGlassStyle)style
                                            tintColor:(nullable UIColor *)tintColor
@@ -35,13 +37,12 @@ typedef NS_ENUM(NSInteger, VCGlassStyle) {
 /// Configures iOS 26/27 scroll view soft lensing edge effects if available at runtime.
 + (void)applyModernScrollEdgeEffects:(UIScrollView *)scrollView;
 
-/// Light tactile feedback helper.
 + (void)hapticImpact:(UIImpactFeedbackStyle)style;
 + (void)hapticSuccess;
 
 @end
 
-/// Animated dark aurora mesh-like backdrop giving Liquid Glass rich luminance to refract.
+/// Bright sky-blue & porcelain-white luminous aurora backdrop for Liquid Glass refraction.
 @interface VCAuroraBackgroundView : UIView
 - (void)setActiveAccent:(BOOL)running;
 @end
@@ -52,11 +53,19 @@ typedef NS_ENUM(NSInteger, VCGlassStyle) {
 @property (nonatomic, strong, readonly) UIImageView *iconView;
 - (instancetype)initWithTitle:(NSString *)title
                    symbolName:(nullable NSString *)symbolName
+                    tintColor:(nullable UIColor *)tintColor
+              foregroundColor:(nullable UIColor *)foregroundColor;
+- (instancetype)initWithTitle:(NSString *)title
+                   symbolName:(nullable NSString *)symbolName
                     tintColor:(nullable UIColor *)tintColor;
+- (void)updateTitle:(NSString *)title
+         symbolName:(nullable NSString *)symbolName
+          tintColor:(nullable UIColor *)tintColor
+    foregroundColor:(nullable UIColor *)foregroundColor;
 - (void)updateTitle:(NSString *)title symbolName:(nullable NSString *)symbolName tintColor:(nullable UIColor *)tintColor;
 @end
 
-/// Floating iOS 26/27-style Liquid Glass bottom tab bar capsule.
+/// Floating iOS 26/27-style Blue & White Liquid Glass bottom tab bar capsule.
 @interface VCGlassTabBar : UIView
 @property (nonatomic, assign, readonly) NSInteger selectedIndex;
 @property (nonatomic, copy, nullable) void (^onSelectTab)(NSInteger index);
