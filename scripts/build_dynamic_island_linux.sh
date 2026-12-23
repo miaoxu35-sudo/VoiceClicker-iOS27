@@ -25,6 +25,8 @@ echo "[2/6] Cross-compiling main app Swift sources (ActivityKit bridge)..."
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
+  -swift-version 5 \
+  -wmo \
   -module-cache-path "$MOD_CACHE" \
   -parse-as-library \
   -module-name VoiceClicker \
@@ -87,6 +89,8 @@ echo "[5/6] Cross-compiling & linking VoiceClickerWidget.appex (Dynamic Island).
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
+  -swift-version 5 \
+  -wmo \
   -module-cache-path "$MOD_CACHE" \
   -parse-as-library \
   -application-extension \
