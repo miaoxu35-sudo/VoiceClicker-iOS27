@@ -14,10 +14,20 @@ EXT_DIR="$APP_DIR/PlugIns/VoiceClickerWidget.appex"
 rm -rf "$OUT_DIR"
 mkdir -p "$OBJ_DIR" "$MOD_CACHE" "$APP_DIR" "$EXT_DIR"
 
-echo "[1/6] Checking toolchain..."
+echo "[1/6] Checking toolchain & preparing clean iOS Swift resource-dir..."
 "$SWIFTC" --version
 clang --version | head -n 1
 test -d "$SDK" || { echo "Missing SDK at $SDK"; exit 1; }
+
+SWIFT_BASE_RES="$(dirname "$SWIFTC")/../lib/swift"
+SWIFT_RES_DIR="$OUT_DIR/swift-resource-dir"
+mkdir -p "$SWIFT_RES_DIR"
+for item in clang shims; do
+  if [ -e "$SWIFT_BASE_RES/$item" ]; then
+    ln -s "$SWIFT_BASE_RES/$item" "$SWIFT_RES_DIR/$item"
+  fi
+done
+ln -s "$SDK/usr/lib/swift" "$SWIFT_RES_DIR/iphoneos"
 
 TARGET="arm64-apple-ios16.2"
 
@@ -25,6 +35,7 @@ echo "[2/6] Cross-compiling main app Swift sources (ActivityKit bridge)..."
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
+  -resource-dir "$SWIFT_RES_DIR" \
   -swift-version 5 \
   -wmo \
   -module-cache-path "$MOD_CACHE" \
@@ -89,6 +100,7 @@ echo "[5/6] Cross-compiling & linking VoiceClickerWidget.appex (Dynamic Island).
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
+  -resource-dir "$SWIFT_RES_DIR" \
   -swift-version 5 \
   -wmo \
   -module-cache-path "$MOD_CACHE" \
