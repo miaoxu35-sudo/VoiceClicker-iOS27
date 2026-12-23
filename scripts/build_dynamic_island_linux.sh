@@ -19,15 +19,17 @@ echo "[1/6] Checking toolchain & preparing clean iOS Swift resource-dir..."
 clang --version | head -n 1
 test -d "$SDK" || { echo "Missing SDK at $SDK"; exit 1; }
 
-SWIFT_BASE_RES="$(dirname "$SWIFTC")/../lib/swift"
+SWIFT_REAL="$(readlink -f "$SWIFTC")"
+SWIFT_BASE_RES="$(dirname "$SWIFT_REAL")/../lib/swift"
 SWIFT_RES_DIR="$OUT_DIR/swift-resource-dir"
 mkdir -p "$SWIFT_RES_DIR"
-for item in clang shims; do
+for item in clang shims _InternalSwiftScanDependencies; do
   if [ -e "$SWIFT_BASE_RES/$item" ]; then
     ln -s "$SWIFT_BASE_RES/$item" "$SWIFT_RES_DIR/$item"
   fi
 done
 ln -s "$SDK/usr/lib/swift" "$SWIFT_RES_DIR/iphoneos"
+ls -la "$SWIFT_RES_DIR"
 
 TARGET="arm64-apple-ios16.2"
 
