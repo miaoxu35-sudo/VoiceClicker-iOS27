@@ -1,6 +1,6 @@
 //
 //  VCMainViewController.m
-//  VoiceClicker
+//  VoiceClicker v1.1.0 (iOS 27 Liquid Glass · Recording-Only + Auto Voice Control)
 //
 
 #import "VCMainViewController.h"
@@ -9,6 +9,8 @@
 #import "VCVoiceEngine.h"
 #import "VCPiPHUDController.h"
 #import <QuartzCore/QuartzCore.h>
+
+static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP__";
 
 @interface VCMainViewController ()
 
@@ -23,7 +25,6 @@
 
 @property (nonatomic, strong) VCPiPHUDController *pipHUD;
 
-// Live Dashboard controls updated at 10Hz without rebuilding views
 @property (nonatomic, weak, nullable) VCGlassButton *primaryRunBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *stopBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *pipToggleBtn;
@@ -32,10 +33,9 @@
 @property (nonatomic, weak, nullable) UILabel *liveElapsedValueLabel;
 @property (nonatomic, weak, nullable) UILabel *jitterCaptionLabel;
 @property (nonatomic, weak, nullable) UILabel *volumeCaptionLabel;
-@property (nonatomic, weak, nullable) UILabel *rateCaptionLabel;
 
 @property (nonatomic, assign) NSInteger currentTab;
-@property (nonatomic, copy, nullable) NSString *recordingStepId;
+@property (nonatomic, copy, nullable) NSString *recordingTargetKey;
 
 @end
 
@@ -58,7 +58,7 @@
     // 2. Picture-in-Picture HUD controller
     self.pipHUD = [[VCPiPHUDController alloc] init];
 
-    // 3. Top Header (Title + Liquid Glass Preset Switcher Pill)
+    // 3. Top Header
     UIView *header = [[UIView alloc] init];
     header.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:header];
@@ -72,8 +72,8 @@
 
     self.navSubtitleLabel = [[UILabel alloc] init];
     self.navSubtitleLabel.text = [VCGlassKit supportsNativeLiquidGlass]
-        ? @"iOS 27 Liquid Glass · 声控挂机"
-        : @"声控连点助手 · 画中画悬浮";
+        ? @"iOS 27 Liquid Glass · 纯录音自动声控"
+        : @"纯录音自动声控 · 画中画悬浮";
     self.navSubtitleLabel.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
     self.navSubtitleLabel.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.65];
     self.navSubtitleLabel.translatesAutoresizingMaskIntoConstraints = NO;
@@ -87,7 +87,7 @@
     [self.presetPickerBtn addTarget:self action:@selector(showPresetActionSheet) forControlEvents:UIControlEventTouchUpInside];
     [header addSubview:self.presetPickerBtn];
 
-    // 4. Main ScrollView with iOS 26/27 soft scroll edge lensing
+    // 4. Main ScrollView
     self.scrollView = [[UIScrollView alloc] init];
     self.scrollView.translatesAutoresizingMaskIntoConstraints = NO;
     self.scrollView.alwaysBounceVertical = YES;
@@ -104,7 +104,7 @@
     [self.scrollView addSubview:self.contentStack];
 
     // 5. Floating Liquid Glass bottom capsule Tab Bar
-    self.glassTabBar = [[VCGlassTabBar alloc] initWithTitles:@[@"主控台", @"口令编排", @"配置向导"]
+    self.glassTabBar = [[VCGlassTabBar alloc] initWithTitles:@[@"主控台", @"口令录音", @"配置向导"]
                                                      symbols:@[@"waveform.circle.fill", @"mic.fill", @"sparkles"]];
     self.glassTabBar.translatesAutoresizingMaskIntoConstraints = NO;
     __weak typeof(self) weakSelf = self;
@@ -168,11 +168,11 @@
     };
 
     self.pipHUD.onPiPStateChanged = ^(BOOL active) {
-        [weakSelf.pipToggleBtn updateTitle:active ? @"关闭悬浮窗" : @"开启悬浮窗"
+        [weakSelf.pipToggleBtn updateTitle:active ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
                                 symbolName:active ? @"pip.exit" : @"pip.enter"
                                  tintColor:active
                                     ? [UIColor colorWithRed:0.15 green:0.78 blue:0.48 alpha:0.45]
-                                    : [UIColor colorWithRed:0.25 green:0.65 blue:1.0 alpha:0.35]];
+                                    : [UIColor colorWithRed:0.18 green:0.58 blue:1.0 alpha:0.35]];
     };
 
     self.pipHUD.onUserToggledPlayPauseFromPiP = ^(BOOL shouldPlay) {
@@ -181,7 +181,7 @@
             if (eng.state == VCEngineStatePaused) {
                 [eng resume];
             } else if (eng.state == VCEngineStateIdle) {
-                [eng startWithPreset:[VCRoutineStore sharedStore].activePreset];
+                [eng startWithPreset:[VCRoutineStore sharedStore].activePreset errorReason:nil];
             }
         } else {
             if (eng.state == VCEngineStateRunning || eng.state == VCEngineStateCountdown) {
@@ -191,7 +191,7 @@
     };
 }
 
-#pragma mark - Tab Switching & Content Builder
+#pragma mark - Tab Switching
 
 - (void)rebuildCurrentTabAnimated:(BOOL)animated {
     VCRoutinePreset *preset = [VCRoutineStore sharedStore].activePreset;
@@ -208,9 +208,9 @@
         [self buildDashboardTabForPreset:preset];
         [self applyLiveSnapshot:[VCVoiceEngine sharedEngine].latestSnapshot];
     } else if (self.currentTab == 1) {
-        [self buildRoutineStudioTabForPreset:preset];
+        [self buildRecordingStudioTabForPreset:preset];
     } else {
-        [self buildSetupGuideTab];
+        [self buildSetupGuideTabForPreset:preset];
     }
 
     if (animated) {
@@ -224,7 +224,7 @@
     [self.scrollView setContentOffset:CGPointMake(0, -self.scrollView.contentInset.top) animated:NO];
 }
 
-#pragma mark - Glass Card Helper
+#pragma mark - Glass Card Helpers
 
 - (UIView *)makeGlassCardWithStack:(UIStackView * __autoreleasing *)outStack tint:(nullable UIColor *)tint {
     UIVisualEffectView *card = [VCGlassKit glassSurfaceWithCornerRadius:26.0
@@ -298,6 +298,38 @@
     return btn;
 }
 
+- (UIView *)makeSwitchRowWithTitle:(NSString *)title subtitle:(NSString *)subtitle isOn:(BOOL)on action:(SEL)action {
+    UIStackView *textStack = [[UIStackView alloc] init];
+    textStack.axis = UILayoutConstraintAxisVertical;
+    textStack.spacing = 2.0;
+
+    UILabel *t = [[UILabel alloc] init];
+    t.text = title;
+    t.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    t.textColor = [UIColor whiteColor];
+
+    UILabel *sub = [[UILabel alloc] init];
+    sub.text = subtitle;
+    sub.font = [UIFont systemFontOfSize:11.5];
+    sub.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.65];
+    sub.numberOfLines = 0;
+
+    [textStack addArrangedSubview:t];
+    [textStack addArrangedSubview:sub];
+
+    UISwitch *sw = [[UISwitch alloc] init];
+    sw.on = on;
+    sw.onTintColor = [UIColor colorWithRed:0.19 green:0.85 blue:0.52 alpha:1.0];
+    [sw addTarget:self action:action forControlEvents:UIControlEventValueChanged];
+    [sw setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[textStack, sw]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 10.0;
+    return row;
+}
+
 #pragma mark - Tab 0: Dashboard
 
 - (void)buildDashboardTabForPreset:(VCRoutinePreset *)preset {
@@ -305,7 +337,6 @@
     UIStackView *heroStack = nil;
     UIView *heroCard = [self makeGlassCardWithStack:&heroStack tint:nil];
 
-    // Live PiP preview frame (this view's AVSampleBufferDisplayLayer pops out into PiP!)
     UIView *pipWrap = [[UIView alloc] init];
     pipWrap.layer.cornerRadius = 18.0;
     pipWrap.layer.cornerCurve = kCACornerCurveContinuous;
@@ -330,11 +361,11 @@
     statusLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     statusLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.8];
     statusLbl.textAlignment = NSTextAlignmentCenter;
-    statusLbl.text = @"待机中 · 开启悬浮窗后切进游戏即可挂机";
+    statusLbl.numberOfLines = 2;
+    statusLbl.text = @"待机中 · 点开始后将自动开启语音控制";
     self.liveStatusLabel = statusLbl;
     [heroStack addArrangedSubview:statusLbl];
 
-    // Primary Start/Pause + Stop buttons
     UIStackView *btnRow = [[UIStackView alloc] init];
     btnRow.axis = UILayoutConstraintAxisHorizontal;
     btnRow.spacing = 10.0;
@@ -359,7 +390,6 @@
     [btnRow addArrangedSubview:stopBtn];
     [heroStack addArrangedSubview:btnRow];
 
-    // PiP floating window button
     VCGlassButton *pipBtn = [[VCGlassButton alloc] initWithTitle:self.pipHUD.isPiPActive ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
                                                       symbolName:self.pipHUD.isPiPActive ? @"pip.exit" : @"pip.enter"
                                                        tintColor:[UIColor colorWithRed:0.18 green:0.58 blue:1.0 alpha:0.35]];
@@ -368,7 +398,6 @@
     self.pipToggleBtn = pipBtn;
     [heroStack addArrangedSubview:pipBtn];
 
-    // Stats row (Cycles + Elapsed)
     UIStackView *statsRow = [[UIStackView alloc] init];
     statsRow.axis = UILayoutConstraintAxisHorizontal;
     statsRow.spacing = 10.0;
@@ -385,12 +414,66 @@
 
     [self.contentStack addArrangedSubview:heroCard];
 
-    // Card 2: Anti-Detection Jitter & Audio Tuning
+    // Card 2: Automatic Voice Control On/Off Linkage
+    BOOL isRecStopClip = [self.recordingTargetKey isEqualToString:kStopClipRecordingSentinel];
+    UIStackView *autoStack = nil;
+    UIView *autoCard = [self makeGlassCardWithStack:&autoStack
+                                               tint:isRecStopClip
+                                                ? [UIColor colorWithRed:1.0 green:0.25 blue:0.25 alpha:0.28]
+                                                : [UIColor colorWithRed:0.20 green:0.45 blue:0.95 alpha:0.20]];
+
+    UILabel *autoHdr = [[UILabel alloc] init];
+    autoHdr.text = @"语音控制自动开关联动";
+    autoHdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    autoHdr.textColor = [UIColor whiteColor];
+    [autoStack addArrangedSubview:autoHdr];
+
+    NSString *onSub = [NSString stringWithFormat:@"点「开始挂机」时自动运行快捷指令「%@」", preset.enableShortcutName];
+    [autoStack addArrangedSubview:[self makeSwitchRowWithTitle:@"开始时自动开启语音控制"
+                                                      subtitle:onSub
+                                                          isOn:preset.autoEnableVoiceControlOnStart
+                                                        action:@selector(autoEnableSwitchChanged:)]];
+
+    NSString *offSub = [preset hasValidStopVoiceClip]
+        ? [NSString stringWithFormat:@"前台调用「%@」· 后台定时结束播报关闭录音 (%.1fs)",
+           preset.disableShortcutName, preset.stopVoiceClipDuration]
+        : [NSString stringWithFormat:@"前台调用「%@」· 建议下方录一句「关闭语音控制」供后台自动关",
+           preset.disableShortcutName];
+    [autoStack addArrangedSubview:[self makeSwitchRowWithTitle:@"停止时自动关闭语音控制"
+                                                      subtitle:offSub
+                                                          isOn:preset.autoDisableVoiceControlOnStop
+                                                        action:@selector(autoDisableSwitchChanged:)]];
+
+    UIStackView *vcActionRow = [[UIStackView alloc] init];
+    vcActionRow.axis = UILayoutConstraintAxisHorizontal;
+    vcActionRow.spacing = 8.0;
+    vcActionRow.distribution = UIStackViewDistributionFillEqually;
+
+    UIButton *recStopBtn = [self makeChipButton:(isRecStopClip ? @"⏹ 停止录制" : ([preset hasValidStopVoiceClip] ? @"🎙 重录关闭音" : @"🎙 录关闭语音控制"))
+                                         active:isRecStopClip
+                                            tag:0
+                                         action:@selector(recordStopVoiceClipTapped)];
+    if (isRecStopClip) {
+        recStopBtn.backgroundColor = [UIColor colorWithRed:0.95 green:0.25 blue:0.25 alpha:0.92];
+    }
+    UIButton *editNamesBtn = [self makeChipButton:@"改快捷指令名" active:NO tag:0 action:@selector(editShortcutNamesTapped)];
+    [vcActionRow addArrangedSubview:recStopBtn];
+    [vcActionRow addArrangedSubview:editNamesBtn];
+
+    if ([preset hasValidStopVoiceClip]) {
+        UIButton *testStopBtn = [self makeChipButton:@"🔊 试播关闭音" active:NO tag:0 action:@selector(testStopClipTapped)];
+        [vcActionRow addArrangedSubview:testStopBtn];
+    }
+    [autoStack addArrangedSubview:vcActionRow];
+
+    [self.contentStack addArrangedSubview:autoCard];
+
+    // Card 3: Anti-Detection Jitter & Playback Volume (TTS removed)
     UIStackView *tuneStack = nil;
     UIView *tuneCard = [self makeGlassCardWithStack:&tuneStack tint:nil];
 
     UILabel *tuneHdr = [[UILabel alloc] init];
-    tuneHdr.text = @"防检测与播报参数";
+    tuneHdr.text = @"防检测与录音播报参数";
     tuneHdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
     tuneHdr.textColor = [UIColor whiteColor];
     [tuneStack addArrangedSubview:tuneHdr];
@@ -413,7 +496,7 @@
     UILabel *vLbl = [[UILabel alloc] init];
     vLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
     vLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.85];
-    vLbl.text = [NSString stringWithFormat:@"口令播报音量: %.0f%%（建议外放 35%%~65%%）", preset.playbackVolume * 100.0];
+    vLbl.text = [NSString stringWithFormat:@"录音播报音量: %.0f%%（建议外放 35%%~65%%）", preset.playbackVolume * 100.0];
     self.volumeCaptionLabel = vLbl;
     [tuneStack addArrangedSubview:vLbl];
 
@@ -425,24 +508,9 @@
     [vSlider addTarget:self action:@selector(volumeSliderChanged:) forControlEvents:UIControlEventValueChanged];
     [tuneStack addArrangedSubview:vSlider];
 
-    UILabel *rLbl = [[UILabel alloc] init];
-    rLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-    rLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.85];
-    rLbl.text = [NSString stringWithFormat:@"TTS 语速: %.2f（清晰慢速识别率更高）", preset.speechRate];
-    self.rateCaptionLabel = rLbl;
-    [tuneStack addArrangedSubview:rLbl];
-
-    UISlider *rSlider = [[UISlider alloc] init];
-    rSlider.minimumValue = 0.32;
-    rSlider.maximumValue = 0.62;
-    rSlider.value = preset.speechRate;
-    rSlider.minimumTrackTintColor = [UIColor colorWithRed:0.65 green:0.45 blue:1.0 alpha:1.0];
-    [rSlider addTarget:self action:@selector(rateSliderChanged:) forControlEvents:UIControlEventValueChanged];
-    [tuneStack addArrangedSubview:rSlider];
-
     [self.contentStack addArrangedSubview:tuneCard];
 
-    // Card 3: Countdown & Auto-Stop Limits
+    // Card 4: Countdown & Auto-Stop Limits
     UIStackView *limitStack = nil;
     UIView *limitCard = [self makeGlassCardWithStack:&limitStack tint:nil];
 
@@ -452,27 +520,26 @@
     limHdr.textColor = [UIColor whiteColor];
     [limitStack addArrangedSubview:limHdr];
 
-    // Start delay chips
     UILabel *sdLbl = [[UILabel alloc] init];
-    sdLbl.text = @"启动前切屏倒计时";
-    sdLbl.font = [UIFont systemFontOfSize:12.5];
+    sdLbl.text = @"启动前切屏倒计时（给开启语音控制+进游戏留时间）";
+    sdLbl.font = [UIFont systemFontOfSize:12];
     sdLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
+    sdLbl.numberOfLines = 0;
     [limitStack addArrangedSubview:sdLbl];
 
     UIStackView *sdRow = [[UIStackView alloc] init];
     sdRow.axis = UILayoutConstraintAxisHorizontal;
     sdRow.spacing = 8.0;
     sdRow.distribution = UIStackViewDistributionFillEqually;
-    for (NSNumber *s in @[@0, @3, @5, @8]) {
-        NSString *t = s.integerValue == 0 ? @"立即" : [NSString stringWithFormat:@"%ld 秒", (long)s.integerValue];
+    for (NSNumber *s in @[@3, @5, @8, @10]) {
+        NSString *t = [NSString stringWithFormat:@"%ld 秒", (long)s.integerValue];
         [sdRow addArrangedSubview:[self makeChipButton:t active:(preset.startDelaySeconds == s.integerValue) tag:s.integerValue action:@selector(startDelayChipTapped:)]];
     }
     [limitStack addArrangedSubview:sdRow];
 
-    // Max cycles chips
     UILabel *mcLbl = [[UILabel alloc] init];
-    mcLbl.text = @"最大循环轮数";
-    mcLbl.font = [UIFont systemFontOfSize:12.5];
+    mcLbl.text = @"最大循环轮数（到达后自动停止并关闭语音控制）";
+    mcLbl.font = [UIFont systemFontOfSize:12];
     mcLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
     [limitStack addArrangedSubview:mcLbl];
 
@@ -486,10 +553,9 @@
     }
     [limitStack addArrangedSubview:mcRow];
 
-    // Max minutes chips
     UILabel *mmLbl = [[UILabel alloc] init];
-    mmLbl.text = @"定时自动停止";
-    mmLbl.font = [UIFont systemFontOfSize:12.5];
+    mmLbl.text = @"定时自动停止（到达后自动停止并关闭语音控制）";
+    mmLbl.font = [UIFont systemFontOfSize:12];
     mmLbl.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.7];
     [limitStack addArrangedSubview:mmLbl];
 
@@ -506,16 +572,15 @@
     [self.contentStack addArrangedSubview:limitCard];
 }
 
-#pragma mark - Tab 1: Voice Routine Studio
+#pragma mark - Tab 1: Pure Recording Studio
 
-- (void)buildRoutineStudioTabForPreset:(VCRoutinePreset *)preset {
-    // Top bar: Add Step + New Preset
+- (void)buildRecordingStudioTabForPreset:(VCRoutinePreset *)preset {
     UIStackView *topRow = [[UIStackView alloc] init];
     topRow.axis = UILayoutConstraintAxisHorizontal;
     topRow.spacing = 10.0;
     topRow.distribution = UIStackViewDistributionFillEqually;
 
-    VCGlassButton *addStepBtn = [[VCGlassButton alloc] initWithTitle:@"添加口令步骤"
+    VCGlassButton *addStepBtn = [[VCGlassButton alloc] initWithTitle:@"添加录音步骤"
                                                           symbolName:@"plus.circle.fill"
                                                            tintColor:[UIColor colorWithRed:0.08 green:0.65 blue:1.0 alpha:0.45]];
     [addStepBtn.heightAnchor constraintEqualToConstant:48].active = YES;
@@ -532,28 +597,30 @@
     [self.contentStack addArrangedSubview:topRow];
 
     UILabel *tip = [[UILabel alloc] init];
-    tip.text = @"提示：口令需与你在「语音控制」里保存的手势名称一致。推荐短英文词（go / tap / next）或直接录自己的声音。";
+    tip.text = @"纯真人录音模式：点击每张卡片的「🎙 开始录音」，清晰念出你在系统语音控制里保存的手势名称（约 1 秒），再点停止即可保存。";
     tip.font = [UIFont systemFontOfSize:12.5];
-    tip.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.68];
+    tip.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.70];
     tip.numberOfLines = 0;
     [self.contentStack addArrangedSubview:tip];
 
     for (NSUInteger i = 0; i < preset.steps.count; i++) {
         VCVoiceStep *step = preset.steps[i];
-        BOOL isRecThis = (self.recordingStepId != nil && [self.recordingStepId isEqualToString:step.stepId]);
+        BOOL isRecThis = [self.recordingTargetKey isEqualToString:step.stepId];
+        BOOL hasRec = [step hasValidRecording];
 
         UIStackView *sStack = nil;
-        UIColor *cardTint = isRecThis ? [UIColor colorWithRed:1.0 green:0.22 blue:0.22 alpha:0.28] : nil;
+        UIColor *cardTint = isRecThis
+            ? [UIColor colorWithRed:1.0 green:0.22 blue:0.22 alpha:0.30]
+            : (hasRec ? [UIColor colorWithRed:0.10 green:0.70 blue:0.48 alpha:0.15] : nil);
         UIView *card = [self makeGlassCardWithStack:&sStack tint:cardTint];
 
-        // Header line: Phrase + Switch
         UIStackView *hdr = [[UIStackView alloc] init];
         hdr.axis = UILayoutConstraintAxisHorizontal;
         hdr.alignment = UIStackViewAlignmentCenter;
         hdr.spacing = 8.0;
 
         UILabel *title = [[UILabel alloc] init];
-        title.text = [NSString stringWithFormat:@"#%lu 「%@」", (unsigned long)(i + 1), step.commandPhrase];
+        title.text = [NSString stringWithFormat:@"#%lu 「%@」", (unsigned long)(i + 1), step.label];
         title.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
         title.textColor = [UIColor whiteColor];
 
@@ -567,41 +634,44 @@
         [hdr addArrangedSubview:sw];
         [sStack addArrangedSubview:hdr];
 
-        // Meta description
-        NSString *srcText = (step.sourceType == VCTriggerSourceRecording && [step hasValidRecording])
-            ? @"🎙 真人录音"
-            : [NSString stringWithFormat:@"🔊 TTS (%@)", [step.languageCode hasPrefix:@"zh"] ? @"中文" : @"英文"];
         UILabel *meta = [[UILabel alloc] init];
-        meta.text = [NSString stringWithFormat:@"%@  ·  执行后等待 %.1f 秒", srcText, step.waitAfterSeconds];
+        if (isRecThis) {
+            meta.text = @"🔴 正在录音... 请清晰念出你的语音控制口令";
+            meta.textColor = [UIColor colorWithRed:1.0 green:0.45 blue:0.40 alpha:1.0];
+        } else if (hasRec) {
+            meta.text = [NSString stringWithFormat:@"🎙 已录音 (%.1fs)  ·  播报后等待 %.1f 秒",
+                         MAX(0.3, step.recordingDuration), step.waitAfterSeconds];
+            meta.textColor = [UIColor colorWithRed:0.26 green:0.88 blue:0.58 alpha:1.0];
+        } else {
+            meta.text = [NSString stringWithFormat:@"⚠ 尚未录制声音  ·  播报后等待 %.1f 秒", step.waitAfterSeconds];
+            meta.textColor = [UIColor colorWithRed:1.0 green:0.72 blue:0.22 alpha:1.0];
+        }
         meta.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
-        meta.textColor = [UIColor colorWithRed:0.35 green:0.86 blue:1.0 alpha:0.95];
         [sStack addArrangedSubview:meta];
 
-        // Mode segmented selector: TTS vs Recording
-        UISegmentedControl *srcSeg = [[UISegmentedControl alloc] initWithItems:@[@"TTS 语音", @"真人录音"]];
-        srcSeg.selectedSegmentIndex = (step.sourceType == VCTriggerSourceRecording) ? 1 : 0;
-        srcSeg.tag = (NSInteger)i;
-        [srcSeg addTarget:self action:@selector(stepSourceSegChanged:) forControlEvents:UIControlEventValueChanged];
-        [sStack addArrangedSubview:srcSeg];
+        // Prominent Liquid Glass Record Button
+        VCGlassButton *recMainBtn = [[VCGlassButton alloc]
+            initWithTitle:(isRecThis ? @"停止并保存录音" : (hasRec ? @"重新录制声音" : @"点击开始录制声音"))
+               symbolName:(isRecThis ? @"stop.circle.fill" : @"mic.circle.fill")
+                tintColor:(isRecThis
+                           ? [UIColor colorWithRed:0.96 green:0.24 blue:0.24 alpha:0.65]
+                           : [UIColor colorWithRed:0.12 green:0.62 blue:1.0 alpha:0.45])];
+        recMainBtn.tag = (NSInteger)i;
+        [recMainBtn.heightAnchor constraintEqualToConstant:46].active = YES;
+        [recMainBtn addTarget:self action:@selector(recordStepVoiceTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [sStack addArrangedSubview:recMainBtn];
 
-        // Action pills row: Edit / Record Voice / Test / Delete
+        // Secondary action pills: Test / Edit / Delete
         UIStackView *actions = [[UIStackView alloc] init];
         actions.axis = UILayoutConstraintAxisHorizontal;
         actions.spacing = 8.0;
         actions.distribution = UIStackViewDistributionFillEqually;
 
-        UIButton *editBtn = [self makeChipButton:@"改口令/间隔" active:NO tag:(NSInteger)i action:@selector(editStepTapped:)];
-        UIButton *recBtn = [self makeChipButton:(isRecThis ? @"⏹ 停止录音" : @"🎙 录真人声")
-                                         active:isRecThis
-                                            tag:(NSInteger)i
-                                         action:@selector(recordStepVoiceTapped:)];
-        if (isRecThis) {
-            recBtn.backgroundColor = [UIColor colorWithRed:0.95 green:0.25 blue:0.25 alpha:0.92];
-        }
-        UIButton *testBtn = [self makeChipButton:@"🔊 试播" active:NO tag:(NSInteger)i action:@selector(testStepTapped:)];
-        [actions addArrangedSubview:editBtn];
-        [actions addArrangedSubview:recBtn];
+        UIButton *testBtn = [self makeChipButton:@"🔊 试播录音" active:NO tag:(NSInteger)i action:@selector(testStepTapped:)];
+        testBtn.alpha = hasRec ? 1.0 : 0.4;
+        UIButton *editBtn = [self makeChipButton:@"改名/等待秒数" active:NO tag:(NSInteger)i action:@selector(editStepTapped:)];
         [actions addArrangedSubview:testBtn];
+        [actions addArrangedSubview:editBtn];
 
         if (preset.steps.count > 1) {
             UIButton *delBtn = [self makeChipButton:@"删除" active:NO tag:(NSInteger)i action:@selector(deleteStepTapped:)];
@@ -616,30 +686,34 @@
 
 #pragma mark - Tab 2: Setup Guide
 
-- (void)buildSetupGuideTab {
+- (void)buildSetupGuideTabForPreset:(VCRoutinePreset *)preset {
     NSArray<NSDictionary *> *steps = @[
         @{
             @"num": @"01",
-            @"title": @"打开 iOS 系统「语音控制」",
-            @"body": @"前往「设置 → 辅助功能 → 语音控制」打开。建议同步在「辅助功能快捷键」勾选「语音控制」，以后连按 3 次电源键即可秒开/秒关。",
+            @"title": @"建两条 1 步快捷指令（实现自动开关语音控制）",
+            @"body": [NSString stringWithFormat:
+                      @"打开苹果自带「快捷指令」App，新建 2 条极简指令：\n"
+                       "• 名称「%@」：添加「设定语音控制 → 打开」（强烈建议再加第 2 步「打开 App → 你的游戏」，以后点开始挂机就能自动开声控并直达游戏！）\n"
+                       "• 名称「%@」：添加「设定语音控制 → 关闭」",
+                      preset.enableShortcutName, preset.disableShortcutName],
             @"color": [UIColor colorWithRed:0.08 green:0.65 blue:1.0 alpha:0.35],
         },
         @{
             @"num": @"02",
-            @"title": @"在游戏内实录你的操作手势",
-            @"body": @"打开目标游戏，对着手机说「开始录制手势」，直接用手指正常点一遍、滑一遍（可连做多轮），说完「停止录制手势」后起个极短英文口令名，如 go 或 tap。",
+            @"title": @"在游戏内录制语音控制手势",
+            @"body": @"先运行一次「开启语音控制」，打开目标游戏，对着手机说「开始录制手势」，正常点击/滑动一遍（可连续做多轮），说完「停止录制手势」后命名保存（例如「刷图」或「go」）。",
             @"color": [UIColor colorWithRed:0.52 green:0.35 blue:0.98 alpha:0.35],
         },
         @{
             @"num": @"03",
-            @"title": @"在本 App 配置口令并测试",
-            @"body": @"切换到「口令编排」填入同样口令（go），设置等待秒数。实测点「🎙 录真人声」录自己清晰念一遍，比 TTS 识别更稳！点「🔊 试播」确认游戏能被触发。",
+            @"title": @"在本 App 录制真人触发声音",
+            @"body": @"切换到「口令录音」点「点击开始录制声音」，清晰念一遍刚才的手势名（约 1 秒）。若使用定时/定次自动结束，顺便在「主控台」点「🎙 录关闭语音控制」念一句「关闭语音控制」，挂机结束时即使在游戏里也会自动关闭声控。",
             @"color": [UIColor colorWithRed:0.15 green:0.78 blue:0.52 alpha:0.35],
         },
         @{
             @"num": @"04",
-            @"title": @"开启画中画悬浮窗并切回游戏",
-            @"body": @"在「主控台」点「开始挂机」和「开启游戏画中画悬浮窗」，保持外放音量 35%~60%（不戴耳机），切回游戏即可全自动循环；在游戏内点悬浮窗 ▶/⏸ 可随时暂停。",
+            @"title": @"一键开始挂机与画中画悬浮控制",
+            @"body": @"在「主控台」点「开始挂机」即可自动开启语音控制并进入循环；点「开启游戏画中画悬浮窗」可在游戏画面角落实时查看轮数并随时暂停；点「停止」会自动关闭语音控制。",
             @"color": [UIColor colorWithRed:1.0 green:0.58 blue:0.10 alpha:0.35],
         },
     ];
@@ -650,7 +724,7 @@
 
         UILabel *hdr = [[UILabel alloc] init];
         hdr.text = [NSString stringWithFormat:@"STEP %@ · %@", info[@"num"], info[@"title"]];
-        hdr.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+        hdr.font = [UIFont systemFontOfSize:15.5 weight:UIFontWeightBold];
         hdr.textColor = [UIColor whiteColor];
         hdr.numberOfLines = 0;
         [st addArrangedSubview:hdr];
@@ -658,19 +732,33 @@
         UILabel *body = [[UILabel alloc] init];
         body.text = info[@"body"];
         body.font = [UIFont systemFontOfSize:13.5];
-        body.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.84];
+        body.textColor = [[UIColor whiteColor] colorWithAlphaComponent:0.86];
         body.numberOfLines = 0;
         [st addArrangedSubview:body];
 
         [self.contentStack addArrangedSubview:card];
     }
 
-    VCGlassButton *openSettingsBtn = [[VCGlassButton alloc] initWithTitle:@"前往 iOS 系统设置"
+    UIStackView *ctaRow = [[UIStackView alloc] init];
+    ctaRow.axis = UILayoutConstraintAxisHorizontal;
+    ctaRow.spacing = 10.0;
+    ctaRow.distribution = UIStackViewDistributionFillEqually;
+
+    VCGlassButton *openShortcutsBtn = [[VCGlassButton alloc] initWithTitle:@"打开快捷指令"
+                                                                symbolName:@"square.stack.3d.up.fill"
+                                                                 tintColor:[UIColor colorWithRed:0.48 green:0.32 blue:0.98 alpha:0.50]];
+    [openShortcutsBtn.heightAnchor constraintEqualToConstant:50].active = YES;
+    [openShortcutsBtn addTarget:self action:@selector(openShortcutsApp) forControlEvents:UIControlEventTouchUpInside];
+
+    VCGlassButton *openSettingsBtn = [[VCGlassButton alloc] initWithTitle:@"系统设置"
                                                                symbolName:@"gearshape.fill"
                                                                 tintColor:[UIColor colorWithRed:0.10 green:0.58 blue:1.0 alpha:0.48]];
-    [openSettingsBtn.heightAnchor constraintEqualToConstant:52].active = YES;
+    [openSettingsBtn.heightAnchor constraintEqualToConstant:50].active = YES;
     [openSettingsBtn addTarget:self action:@selector(openSystemSettings) forControlEvents:UIControlEventTouchUpInside];
-    [self.contentStack addArrangedSubview:openSettingsBtn];
+
+    [ctaRow addArrangedSubview:openShortcutsBtn];
+    [ctaRow addArrangedSubview:openSettingsBtn];
+    [self.contentStack addArrangedSubview:ctaRow];
 }
 
 #pragma mark - Live UI Updates
@@ -683,13 +771,13 @@
         [self.primaryRunBtn updateTitle:@"暂停挂机"
                              symbolName:@"pause.fill"
                               tintColor:[UIColor colorWithRed:1.0 green:0.62 blue:0.10 alpha:0.55]];
-        self.liveStatusLabel.text = [NSString stringWithFormat:@"运行中 · 下次触发「%@」倒计时 %.1fs",
+        self.liveStatusLabel.text = [NSString stringWithFormat:@"运行中 · 下次播报「%@」倒计时 %.1fs",
                                      snap.currentPhrase, snap.countdownRemaining];
     } else if (snap.state == VCEngineStateCountdown) {
         [self.primaryRunBtn updateTitle:@"暂停倒计时"
                              symbolName:@"pause.fill"
                               tintColor:[UIColor colorWithRed:1.0 green:0.62 blue:0.10 alpha:0.55]];
-        self.liveStatusLabel.text = [NSString stringWithFormat:@"%.1fs 后开始 · 请立即切回游戏", snap.countdownRemaining];
+        self.liveStatusLabel.text = [NSString stringWithFormat:@"%.1fs 后开始播报 · 请切回游戏", snap.countdownRemaining];
     } else if (snap.state == VCEngineStatePaused) {
         [self.primaryRunBtn updateTitle:@"继续挂机"
                              symbolName:@"play.fill"
@@ -699,7 +787,7 @@
         [self.primaryRunBtn updateTitle:@"开始挂机"
                              symbolName:@"play.fill"
                               tintColor:[UIColor colorWithRed:0.12 green:0.78 blue:0.45 alpha:0.55]];
-        self.liveStatusLabel.text = snap.statusNote ?: @"待机中 · 开启悬浮窗后切进游戏即可挂机";
+        self.liveStatusLabel.text = snap.statusNote ?: @"待机中 · 点开始后自动开启语音控制";
     }
 
     self.liveCycleValueLabel.text = snap.maxCycles > 0
@@ -721,21 +809,96 @@
         [eng resume];
     } else {
         [self.pipHUD prepareIfNeeded];
-        [eng startWithPreset:[VCRoutineStore sharedStore].activePreset];
+        NSString *err = nil;
+        if (![eng startWithPreset:[VCRoutineStore sharedStore].activePreset errorReason:&err]) {
+            [self showAlertTitle:@"无法开始挂机" message:err ?: @"请先录制至少一条口令声音"];
+            self.currentTab = 1;
+            [self.glassTabBar setSelectedIndex:1 animated:YES];
+            [self rebuildCurrentTabAnimated:YES];
+        }
     }
 }
 
 - (void)tapStop {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
-    [[VCVoiceEngine sharedEngine] stopWithNote:@"已手动停止"];
+    [[VCVoiceEngine sharedEngine] stopWithNote:@"已停止挂机并自动关闭语音控制" triggerVoiceControlOff:YES];
 }
 
 - (void)tapTogglePiP {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
     BOOL ok = [self.pipHUD togglePictureInPicture];
     if (!ok) {
-        [self showAlertTitle:@"无法开启画中画" message:@"请先在「设置 → 通用 → 画中画」确认已允许自动开启画中画，并等待 1 秒后重试。"];
+        [self showAlertTitle:@"无法开启画中画" message:@"请确认「设置 → 通用 → 画中画」已开启，等待 1 秒后重试。"];
     }
+}
+
+- (void)autoEnableSwitchChanged:(UISwitch *)sw {
+    [VCRoutineStore sharedStore].activePreset.autoEnableVoiceControlOnStart = sw.isOn;
+    [[VCRoutineStore sharedStore] save];
+}
+
+- (void)autoDisableSwitchChanged:(UISwitch *)sw {
+    [VCRoutineStore sharedStore].activePreset.autoDisableVoiceControlOnStop = sw.isOn;
+    [[VCRoutineStore sharedStore] save];
+}
+
+- (void)recordStopVoiceClipTapped {
+    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
+    VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
+
+    if (eng.isRecordingVoiceClip) {
+        [eng stopRecordingClipWithCompletion:^(BOOL saved, NSTimeInterval duration, NSString *errorMsg) {
+            self.recordingTargetKey = nil;
+            [self rebuildCurrentTabAnimated:NO];
+            if (saved) {
+                [VCGlassKit hapticSuccess];
+                [self showAlertTitle:@"关闭语音控制录音已保存"
+                             message:[NSString stringWithFormat:@"时长 %.1f 秒。以后在游戏内挂机到达定次/定时自动结束时，将自动播报该录音让系统关闭语音控制。", duration]];
+            } else if (errorMsg) {
+                [self showAlertTitle:@"录音未保存" message:errorMsg];
+            }
+        }];
+    } else {
+        [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
+        [eng startRecordingStopClipForPreset:p completion:^(BOOL started, NSString *errorMsg) {
+            if (started) {
+                self.recordingTargetKey = kStopClipRecordingSentinel;
+                [self rebuildCurrentTabAnimated:NO];
+            } else if (errorMsg) {
+                [self showAlertTitle:@"无法录音" message:errorMsg];
+            }
+        }];
+    }
+}
+
+- (void)testStopClipTapped {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
+    [[VCVoiceEngine sharedEngine] testStopClipForPreset:[VCRoutineStore sharedStore].activePreset];
+}
+
+- (void)editShortcutNamesTapped {
+    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"快捷指令名称配置"
+                                                                   message:@"请与苹果「快捷指令」App 中的指令名称保持完全一致"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"开启语音控制快捷指令名";
+        tf.text = p.enableShortcutName;
+    }];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"关闭语音控制快捷指令名";
+        tf.text = p.disableShortcutName;
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *en = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *dis = [alert.textFields[1].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (en.length > 0) p.enableShortcutName = en;
+        if (dis.length > 0) p.disableShortcutName = dis;
+        [[VCRoutineStore sharedStore] save];
+        [self rebuildCurrentTabAnimated:NO];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)jitterSliderChanged:(UISlider *)s {
@@ -748,14 +911,7 @@
 - (void)volumeSliderChanged:(UISlider *)s {
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     p.playbackVolume = s.value;
-    self.volumeCaptionLabel.text = [NSString stringWithFormat:@"口令播报音量: %.0f%%（建议外放 35%%~65%%）", p.playbackVolume * 100.0];
-    [[VCRoutineStore sharedStore] save];
-}
-
-- (void)rateSliderChanged:(UISlider *)s {
-    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    p.speechRate = s.value;
-    self.rateCaptionLabel.text = [NSString stringWithFormat:@"TTS 语速: %.2f（清晰慢速识别率更高）", p.speechRate];
+    self.volumeCaptionLabel.text = [NSString stringWithFormat:@"录音播报音量: %.0f%%（建议外放 35%%~65%%）", p.playbackVolume * 100.0];
     [[VCRoutineStore sharedStore] save];
 }
 
@@ -780,14 +936,13 @@
     [self rebuildCurrentTabAnimated:NO];
 }
 
-#pragma mark - Routine Studio Handlers
+#pragma mark - Recording Studio Handlers
 
 - (void)addStepTapped {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    NSArray<NSString *> *samples = @[@"go", @"tap", @"next", @"run"];
-    NSString *phrase = samples[p.steps.count % samples.count];
-    [p.steps addObject:[VCVoiceStep stepWithPhrase:phrase language:@"en-US" wait:6.0]];
+    NSString *lbl = [NSString stringWithFormat:@"步骤 %lu", (unsigned long)(p.steps.count + 1)];
+    [p.steps addObject:[VCVoiceStep stepWithLabel:lbl wait:6.0]];
     [[VCRoutineStore sharedStore] save];
     [self rebuildCurrentTabAnimated:NO];
 }
@@ -800,47 +955,27 @@
     }
 }
 
-- (void)stepSourceSegChanged:(UISegmentedControl *)seg {
-    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    if (seg.tag < 0 || seg.tag >= (NSInteger)p.steps.count) return;
-    VCVoiceStep *step = p.steps[seg.tag];
-    if (seg.selectedSegmentIndex == 1 && ![step hasValidRecording]) {
-        seg.selectedSegmentIndex = 0;
-        [self showAlertTitle:@"尚未录制真人声" message:@"请先点击下方「🎙 录真人声」清晰念一遍口令，录制完成后会自动切换为真人录音模式。"];
-        return;
-    }
-    step.sourceType = (seg.selectedSegmentIndex == 1) ? VCTriggerSourceRecording : VCTriggerSourceTTS;
-    [[VCRoutineStore sharedStore] save];
-    [self rebuildCurrentTabAnimated:NO];
-}
-
 - (void)editStepTapped:(UIButton *)btn {
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     if (btn.tag < 0 || btn.tag >= (NSInteger)p.steps.count) return;
     VCVoiceStep *step = p.steps[btn.tag];
 
-    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"编辑触发口令"
-                                                                   message:@"口令必须与「语音控制」手势名称一致；等待秒数建议大于手势执行时长"
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"编辑步骤名称与等待间隔"
+                                                                   message:@"等待秒数建议大于单次手势执行耗时"
                                                             preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"口令名称（如 go / 刷图）";
-        tf.text = step.commandPhrase;
+        tf.placeholder = @"备注名称（如 刷图 / 领奖）";
+        tf.text = step.label;
     }];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
-        tf.placeholder = @"执行后等待秒数（如 6.0）";
+        tf.placeholder = @"播报后等待秒数（如 6.0）";
         tf.keyboardType = UIKeyboardTypeDecimalPad;
         tf.text = [NSString stringWithFormat:@"%.1f", step.waitAfterSeconds];
     }];
-
-    [alert addAction:[UIAlertAction actionWithTitle:@"切换语言 (中/英)" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        step.languageCode = [step.languageCode hasPrefix:@"zh"] ? @"en-US" : @"zh-CN";
-        [[VCRoutineStore sharedStore] save];
-        [self rebuildCurrentTabAnimated:NO];
-    }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        NSString *phrase = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        NSString *name = [alert.textFields[0].text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
         double wait = [alert.textFields[1].text doubleValue];
-        if (phrase.length > 0) step.commandPhrase = phrase;
+        if (name.length > 0) step.label = name;
         if (wait >= 1.0 && wait <= 600.0) step.waitAfterSeconds = wait;
         [[VCRoutineStore sharedStore] save];
         [self rebuildCurrentTabAnimated:NO];
@@ -849,19 +984,18 @@
     [self presentViewController:alert animated:YES completion:nil];
 }
 
-- (void)recordStepVoiceTapped:(UIButton *)btn {
+- (void)recordStepVoiceTapped:(UIControl *)sender {
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    if (btn.tag < 0 || btn.tag >= (NSInteger)p.steps.count) return;
-    VCVoiceStep *step = p.steps[btn.tag];
+    if (sender.tag < 0 || sender.tag >= (NSInteger)p.steps.count) return;
+    VCVoiceStep *step = p.steps[sender.tag];
     VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
 
     if (eng.isRecordingVoiceClip) {
-        [eng stopRecordingClipWithCompletion:^(BOOL saved, NSString *errorMsg) {
-            self.recordingStepId = nil;
+        [eng stopRecordingClipWithCompletion:^(BOOL saved, NSTimeInterval duration, NSString *errorMsg) {
+            self.recordingTargetKey = nil;
             [self rebuildCurrentTabAnimated:NO];
             if (saved) {
                 [VCGlassKit hapticSuccess];
-                [self showAlertTitle:@"录制成功" message:@"已自动切换为「真人录音」模式，点击「🔊 试播」即可测试。"];
             } else if (errorMsg) {
                 [self showAlertTitle:@"录音未保存" message:errorMsg];
             }
@@ -870,7 +1004,7 @@
         [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
         [eng startRecordingClipForStep:step completion:^(BOOL started, NSString *errorMsg) {
             if (started) {
-                self.recordingStepId = step.stepId;
+                self.recordingTargetKey = step.stepId;
                 [self rebuildCurrentTabAnimated:NO];
             } else if (errorMsg) {
                 [self showAlertTitle:@"无法录音" message:errorMsg];
@@ -883,7 +1017,9 @@
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     if (btn.tag < 0 || btn.tag >= (NSInteger)p.steps.count) return;
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
-    [[VCVoiceEngine sharedEngine] testStep:p.steps[btn.tag] withPreset:p];
+    if (![[VCVoiceEngine sharedEngine] testStep:p.steps[btn.tag] withPreset:p]) {
+        [self showAlertTitle:@"尚未录音" message:@"请先点击「点击开始录制声音」录下你的口令。"];
+    }
 }
 
 - (void)deleteStepTapped:(UIButton *)btn {
@@ -894,7 +1030,7 @@
     [self rebuildCurrentTabAnimated:NO];
 }
 
-#pragma mark - Preset Management
+#pragma mark - Preset Management & External Links
 
 - (void)showPresetActionSheet {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
@@ -936,6 +1072,13 @@
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)openShortcutsApp {
+    NSURL *url = [NSURL URLWithString:@"shortcuts://"];
+    if (url) {
+        [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+    }
 }
 
 - (void)openSystemSettings {

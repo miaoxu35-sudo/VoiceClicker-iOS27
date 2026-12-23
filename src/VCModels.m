@@ -1,6 +1,6 @@
 //
 //  VCModels.m
-//  VoiceClicker
+//  VoiceClicker v1.1.0
 //
 
 #import "VCModels.h"
@@ -19,19 +19,17 @@ static inline double VCClamp(double v, double lo, double hi) {
     self = [super init];
     if (self) {
         _stepId = [[NSUUID UUID] UUIDString];
-        _commandPhrase = @"go";
-        _languageCode = @"en-US";
-        _sourceType = VCTriggerSourceTTS;
-        _waitAfterSeconds = 5.0;
+        _label = @"步骤 1";
+        _recordingDuration = 0.0;
+        _waitAfterSeconds = 6.0;
         _isEnabled = YES;
     }
     return self;
 }
 
-+ (instancetype)stepWithPhrase:(NSString *)phrase language:(NSString *)lang wait:(NSTimeInterval)wait {
++ (instancetype)stepWithLabel:(NSString *)label wait:(NSTimeInterval)wait {
     VCVoiceStep *step = [[VCVoiceStep alloc] init];
-    step.commandPhrase = phrase.length > 0 ? phrase : @"go";
-    step.languageCode = lang.length > 0 ? lang : @"en-US";
+    step.label = label.length > 0 ? label : @"步骤 1";
     step.waitAfterSeconds = VCClamp(wait, 1.0, 600.0);
     return step;
 }
@@ -50,10 +48,9 @@ static inline double VCClamp(double v, double lo, double hi) {
 - (NSDictionary *)toDictionary {
     return @{
         @"stepId": self.stepId ?: [[NSUUID UUID] UUIDString],
-        @"commandPhrase": self.commandPhrase ?: @"go",
-        @"languageCode": self.languageCode ?: @"en-US",
-        @"sourceType": @(self.sourceType),
+        @"label": self.label ?: @"步骤",
         @"recordingFileName": self.recordingFileName ?: @"",
+        @"recordingDuration": @(self.recordingDuration),
         @"waitAfterSeconds": @(self.waitAfterSeconds),
         @"isEnabled": @(self.isEnabled),
     };
@@ -63,18 +60,20 @@ static inline double VCClamp(double v, double lo, double hi) {
     if (![dict isKindOfClass:[NSDictionary class]]) return nil;
     VCVoiceStep *step = [[VCVoiceStep alloc] init];
     if ([dict[@"stepId"] isKindOfClass:[NSString class]]) step.stepId = dict[@"stepId"];
-    if ([dict[@"commandPhrase"] isKindOfClass:[NSString class]] && [dict[@"commandPhrase"] length] > 0) {
-        step.commandPhrase = dict[@"commandPhrase"];
+
+    NSString *lbl = dict[@"label"];
+    if (![lbl isKindOfClass:[NSString class]] || lbl.length == 0) {
+        lbl = dict[@"commandPhrase"]; // Seamless migration from v1.0
     }
-    if ([dict[@"languageCode"] isKindOfClass:[NSString class]] && [dict[@"languageCode"] length] > 0) {
-        step.languageCode = dict[@"languageCode"];
+    if ([lbl isKindOfClass:[NSString class]] && lbl.length > 0) {
+        step.label = lbl;
     }
-    step.sourceType = ([dict[@"sourceType"] integerValue] == VCTriggerSourceRecording)
-        ? VCTriggerSourceRecording : VCTriggerSourceTTS;
+
     if ([dict[@"recordingFileName"] isKindOfClass:[NSString class]] && [dict[@"recordingFileName"] length] > 0) {
         step.recordingFileName = dict[@"recordingFileName"];
     }
-    step.waitAfterSeconds = VCClamp(dict[@"waitAfterSeconds"] ? [dict[@"waitAfterSeconds"] doubleValue] : 5.0, 1.0, 600.0);
+    step.recordingDuration = MAX(0.0, [dict[@"recordingDuration"] doubleValue]);
+    step.waitAfterSeconds = VCClamp(dict[@"waitAfterSeconds"] ? [dict[@"waitAfterSeconds"] doubleValue] : 6.0, 1.0, 600.0);
     step.isEnabled = dict[@"isEnabled"] ? [dict[@"isEnabled"] boolValue] : YES;
     return step;
 }
@@ -89,13 +88,17 @@ static inline double VCClamp(double v, double lo, double hi) {
     self = [super init];
     if (self) {
         _presetId = [[NSUUID UUID] UUIDString];
-        _name = @"默认挂机方案";
-        _speechRate = 0.48f;
+        _name = @"游戏循环挂机";
         _playbackVolume = 0.85f;
         _timeJitterPercent = 0.12;
-        _startDelaySeconds = 3;
+        _startDelaySeconds = 4;
         _maxCycles = 0;
         _maxMinutes = 0;
+        _autoEnableVoiceControlOnStart = YES;
+        _autoDisableVoiceControlOnStop = YES;
+        _enableShortcutName = @"开启语音控制";
+        _disableShortcutName = @"关闭语音控制";
+        _stopVoiceClipDuration = 0.0;
         _steps = [NSMutableArray array];
     }
     return self;
@@ -104,8 +107,19 @@ static inline double VCClamp(double v, double lo, double hi) {
 + (instancetype)defaultPreset {
     VCRoutinePreset *p = [[VCRoutinePreset alloc] init];
     p.name = @"游戏循环挂机";
-    [p.steps addObject:[VCVoiceStep stepWithPhrase:@"go" language:@"en-US" wait:6.0]];
+    [p.steps addObject:[VCVoiceStep stepWithLabel:@"主手势口令" wait:6.0]];
     return p;
+}
+
+- (nullable NSURL *)stopVoiceClipURL {
+    if (self.stopVoiceClipFileName.length == 0) return nil;
+    return [[VCRoutineStore recordingsDirectoryURL] URLByAppendingPathComponent:self.stopVoiceClipFileName];
+}
+
+- (BOOL)hasValidStopVoiceClip {
+    NSURL *url = [self stopVoiceClipURL];
+    if (!url) return NO;
+    return [[NSFileManager defaultManager] fileExistsAtPath:url.path];
 }
 
 - (NSDictionary *)toDictionary {
@@ -116,12 +130,17 @@ static inline double VCClamp(double v, double lo, double hi) {
     return @{
         @"presetId": self.presetId ?: [[NSUUID UUID] UUIDString],
         @"name": self.name ?: @"默认方案",
-        @"speechRate": @(self.speechRate),
         @"playbackVolume": @(self.playbackVolume),
         @"timeJitterPercent": @(self.timeJitterPercent),
         @"startDelaySeconds": @(self.startDelaySeconds),
         @"maxCycles": @(self.maxCycles),
         @"maxMinutes": @(self.maxMinutes),
+        @"autoEnableVoiceControlOnStart": @(self.autoEnableVoiceControlOnStart),
+        @"autoDisableVoiceControlOnStop": @(self.autoDisableVoiceControlOnStop),
+        @"enableShortcutName": self.enableShortcutName ?: @"开启语音控制",
+        @"disableShortcutName": self.disableShortcutName ?: @"关闭语音控制",
+        @"stopVoiceClipFileName": self.stopVoiceClipFileName ?: @"",
+        @"stopVoiceClipDuration": @(self.stopVoiceClipDuration),
         @"steps": arr,
     };
 }
@@ -131,12 +150,24 @@ static inline double VCClamp(double v, double lo, double hi) {
     VCRoutinePreset *p = [[VCRoutinePreset alloc] init];
     if ([dict[@"presetId"] isKindOfClass:[NSString class]]) p.presetId = dict[@"presetId"];
     if ([dict[@"name"] isKindOfClass:[NSString class]] && [dict[@"name"] length] > 0) p.name = dict[@"name"];
-    p.speechRate = (float)VCClamp(dict[@"speechRate"] ? [dict[@"speechRate"] doubleValue] : 0.48, 0.30, 0.65);
-    p.playbackVolume = (float)VCClamp(dict[@"playbackVolume"] ? [dict[@"playbackVolume"] doubleValue] : 0.85, 0.10, 1.0);
+    p.playbackVolume = (float)VCClamp(dict[@"playbackVolume"] ? [dict[@"playbackVolume"] doubleValue] : 0.85, 0.15, 1.0);
     p.timeJitterPercent = VCClamp(dict[@"timeJitterPercent"] ? [dict[@"timeJitterPercent"] doubleValue] : 0.12, 0.0, 0.40);
-    p.startDelaySeconds = MAX(0, MIN(15, dict[@"startDelaySeconds"] ? [dict[@"startDelaySeconds"] integerValue] : 3));
+    p.startDelaySeconds = MAX(0, MIN(15, dict[@"startDelaySeconds"] ? [dict[@"startDelaySeconds"] integerValue] : 4));
     p.maxCycles = MAX(0, [dict[@"maxCycles"] integerValue]);
     p.maxMinutes = MAX(0, [dict[@"maxMinutes"] integerValue]);
+
+    p.autoEnableVoiceControlOnStart = dict[@"autoEnableVoiceControlOnStart"] ? [dict[@"autoEnableVoiceControlOnStart"] boolValue] : YES;
+    p.autoDisableVoiceControlOnStop = dict[@"autoDisableVoiceControlOnStop"] ? [dict[@"autoDisableVoiceControlOnStop"] boolValue] : YES;
+    if ([dict[@"enableShortcutName"] isKindOfClass:[NSString class]] && [dict[@"enableShortcutName"] length] > 0) {
+        p.enableShortcutName = dict[@"enableShortcutName"];
+    }
+    if ([dict[@"disableShortcutName"] isKindOfClass:[NSString class]] && [dict[@"disableShortcutName"] length] > 0) {
+        p.disableShortcutName = dict[@"disableShortcutName"];
+    }
+    if ([dict[@"stopVoiceClipFileName"] isKindOfClass:[NSString class]] && [dict[@"stopVoiceClipFileName"] length] > 0) {
+        p.stopVoiceClipFileName = dict[@"stopVoiceClipFileName"];
+    }
+    p.stopVoiceClipDuration = MAX(0.0, [dict[@"stopVoiceClipDuration"] doubleValue]);
 
     NSArray *raw = dict[@"steps"];
     if ([raw isKindOfClass:[NSArray class]]) {
@@ -146,7 +177,7 @@ static inline double VCClamp(double v, double lo, double hi) {
         }
     }
     if (p.steps.count == 0) {
-        [p.steps addObject:[VCVoiceStep stepWithPhrase:@"go" language:@"en-US" wait:6.0]];
+        [p.steps addObject:[VCVoiceStep stepWithLabel:@"主手势口令" wait:6.0]];
     }
     return p;
 }

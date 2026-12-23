@@ -1,10 +1,10 @@
 //
 //  VCVoiceEngine.h
-//  VoiceClicker
+//  VoiceClicker v1.1.0
 //
-//  Background-alive audio scheduler supporting AVSpeechSynthesizer (TTS) and
-//  user-recorded .m4a voice clips, randomized anti-detection timing jitter,
-//  and cycle / duration auto-stop limits.
+//  Pure recorded-voice loop engine (TTS removed) with silent background audio
+//  keep-alive, randomized anti-detection timing jitter, and automatic Voice
+//  Control On/Off integration (via Shortcuts URL + background stop voice clip).
 //
 
 #import <Foundation/Foundation.h>
@@ -42,19 +42,24 @@ typedef NS_ENUM(NSInteger, VCEngineState) {
 
 + (instancetype)sharedEngine;
 
-// Playback control
-- (void)startWithPreset:(VCRoutinePreset *)preset;
+// Start / Pause / Resume / Stop
+- (BOOL)startWithPreset:(VCRoutinePreset *)preset errorReason:(NSString * _Nullable * _Nullable)errorReason;
 - (void)pause;
 - (void)resume;
-- (void)stopWithNote:(nullable NSString *)note;
+- (void)stopWithNote:(nullable NSString *)note triggerVoiceControlOff:(BOOL)triggerOff;
 - (void)stop;
 
-// Test a single step immediately (TTS or recorded clip)
-- (void)testStep:(VCVoiceStep *)step withPreset:(VCRoutinePreset *)preset;
+// Trigger a Shortcuts workflow by name via shortcuts://run-shortcut
+- (void)runAppleShortcutNamed:(NSString *)shortcutName;
 
-// Record a custom human voice clip for a specific step
+// Test recorded clips immediately
+- (BOOL)testStep:(VCVoiceStep *)step withPreset:(VCRoutinePreset *)preset;
+- (BOOL)testStopClipForPreset:(VCRoutinePreset *)preset;
+
+// Record custom human voice clip for a step OR for the preset's background stop clip
 - (void)startRecordingClipForStep:(VCVoiceStep *)step completion:(void (^)(BOOL started, NSString * _Nullable errorMsg))completion;
-- (void)stopRecordingClipWithCompletion:(void (^)(BOOL saved, NSString * _Nullable errorMsg))completion;
+- (void)startRecordingStopClipForPreset:(VCRoutinePreset *)preset completion:(void (^)(BOOL started, NSString * _Nullable errorMsg))completion;
+- (void)stopRecordingClipWithCompletion:(void (^)(BOOL saved, NSTimeInterval duration, NSString * _Nullable errorMsg))completion;
 
 @end
 
