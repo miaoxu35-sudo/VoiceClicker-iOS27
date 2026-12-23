@@ -215,6 +215,7 @@
 
 @interface VCGlassButton ()
 @property (nonatomic, strong) UIVisualEffectView *glassView;
+@property (nonatomic, strong) UIView *fillBackdropView;
 @property (nonatomic, strong, readwrite) UILabel *titleLabel;
 @property (nonatomic, strong, readwrite) UIImageView *iconView;
 @property (nonatomic, strong) UIStackView *stack;
@@ -235,7 +236,7 @@
     self = [super initWithFrame:CGRectZero];
     if (self) {
         self.layer.shadowColor = [UIColor colorWithRed:0.05 green:0.25 blue:0.65 alpha:1.0].CGColor;
-        self.layer.shadowOpacity = 0.12;
+        self.layer.shadowOpacity = 0.14;
         self.layer.shadowRadius = 10.0;
         self.layer.shadowOffset = CGSizeMake(0, 4);
 
@@ -246,6 +247,13 @@
         _glassView.userInteractionEnabled = NO;
         _glassView.translatesAutoresizingMaskIntoConstraints = NO;
         [self addSubview:_glassView];
+
+        // Explicit tinted fill backdrop inside contentView so prominent white-text buttons
+        // never turn invisible on iOS 26/27 light UIGlassEffect.
+        _fillBackdropView = [[UIView alloc] init];
+        _fillBackdropView.userInteractionEnabled = NO;
+        _fillBackdropView.translatesAutoresizingMaskIntoConstraints = NO;
+        [_glassView.contentView addSubview:_fillBackdropView];
 
         _iconView = [[UIImageView alloc] init];
         _iconView.contentMode = UIViewContentModeScaleAspectFit;
@@ -267,6 +275,11 @@
             [_glassView.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
             [_glassView.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
 
+            [_fillBackdropView.topAnchor constraintEqualToAnchor:_glassView.contentView.topAnchor],
+            [_fillBackdropView.bottomAnchor constraintEqualToAnchor:_glassView.contentView.bottomAnchor],
+            [_fillBackdropView.leadingAnchor constraintEqualToAnchor:_glassView.contentView.leadingAnchor],
+            [_fillBackdropView.trailingAnchor constraintEqualToAnchor:_glassView.contentView.trailingAnchor],
+
             [_stack.centerXAnchor constraintEqualToAnchor:_glassView.contentView.centerXAnchor],
             [_stack.centerYAnchor constraintEqualToAnchor:_glassView.contentView.centerYAnchor],
             [_stack.leadingAnchor constraintGreaterThanOrEqualToAnchor:_glassView.contentView.leadingAnchor constant:12],
@@ -282,10 +295,25 @@
     [super layoutSubviews];
     CGFloat radius = MIN(self.bounds.size.height * 0.5, 28.0);
     self.glassView.layer.cornerRadius = radius;
+    self.fillBackdropView.layer.cornerRadius = radius;
+    self.fillBackdropView.layer.cornerCurve = kCACornerCurveContinuous;
+    self.fillBackdropView.clipsToBounds = YES;
 }
 
 - (void)updateTitle:(NSString *)title symbolName:(nullable NSString *)symbolName tintColor:(nullable UIColor *)tintColor {
     [self updateTitle:title symbolName:symbolName tintColor:tintColor foregroundColor:self.titleLabel.textColor ?: [UIColor whiteColor]];
+}
+
+- (BOOL)isLightForegroundColor:(UIColor *)color {
+    CGFloat r = 0, g = 0, b = 0, a = 1;
+    if ([color getRed:&r green:&g blue:&b alpha:&a]) {
+        return (r > 0.85 && g > 0.85 && b > 0.85);
+    }
+    CGFloat w = 0;
+    if ([color getWhite:&w alpha:&a]) {
+        return (w > 0.85);
+    }
+    return NO;
 }
 
 - (void)updateTitle:(NSString *)title
@@ -305,9 +333,23 @@
         self.iconView.image = nil;
         self.iconView.hidden = YES;
     }
-    self.glassView.effect = [VCGlassKit glassEffectWithStyle:VCGlassStyleRegular tintColor:tintColor interactive:YES];
-    if (![VCGlassKit supportsNativeLiquidGlass]) {
-        self.glassView.backgroundColor = tintColor ?: [UIColor colorWithWhite:1.0 alpha:0.82];
+
+    BOOL isProminentFilled = [self isLightForegroundColor:fg];
+    if (isProminentFilled) {
+        UIColor *solidColor = tintColor ?: [VCGlassKit primaryBlue];
+        self.glassView.effect = [VCGlassKit glassEffectWithStyle:VCGlassStyleRegular tintColor:solidColor interactive:YES];
+        self.fillBackdropView.backgroundColor = [solidColor colorWithAlphaComponent:0.95];
+        self.fillBackdropView.layer.borderWidth = 1.0;
+        self.fillBackdropView.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.32].CGColor;
+        self.fillBackdropView.hidden = NO;
+    } else {
+        self.glassView.effect = [VCGlassKit glassEffectWithStyle:VCGlassStyleRegular tintColor:tintColor interactive:YES];
+        self.fillBackdropView.backgroundColor = [UIColor clearColor];
+        self.fillBackdropView.layer.borderWidth = 0.0;
+        self.fillBackdropView.hidden = YES;
+        if (![VCGlassKit supportsNativeLiquidGlass]) {
+            self.glassView.backgroundColor = tintColor ?: [UIColor colorWithWhite:1.0 alpha:0.84];
+        }
     }
 }
 

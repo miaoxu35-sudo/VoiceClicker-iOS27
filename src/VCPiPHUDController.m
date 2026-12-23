@@ -27,7 +27,14 @@
 
 @interface VCPiPHUDController () <AVPictureInPictureControllerDelegate, AVPictureInPictureSampleBufferPlaybackDelegate>
 
+@property (nonatomic, strong) UIView *containerView;
 @property (nonatomic, strong) VCSampleBufferPreviewView *bufferView;
+@property (nonatomic, strong) UILabel *inlineStatusBadge;
+@property (nonatomic, strong) UILabel *inlineCycleLabel;
+@property (nonatomic, strong) UILabel *inlinePhraseLabel;
+@property (nonatomic, strong) UILabel *inlineSubLabel;
+@property (nonatomic, strong) UIProgressView *inlineProgressView;
+
 @property (nonatomic, strong, nullable) AVPictureInPictureController *pipController;
 @property (nonatomic, assign, readwrite) BOOL isPiPActive;
 @property (nonatomic, assign) BOOL isCurrentlyPlaying;
@@ -44,23 +51,155 @@ static const int kHUDHeight = 190;
 - (instancetype)init {
     self = [super init];
     if (self) {
-        _bufferView = [[VCSampleBufferPreviewView alloc] initWithFrame:CGRectMake(0, 0, kHUDWidth, kHUDHeight)];
-        _bufferView.backgroundColor = [UIColor colorWithRed:0.93 green:0.97 blue:1.0 alpha:1.0];
+        _containerView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, kHUDWidth, kHUDHeight)];
+        _containerView.backgroundColor = [UIColor colorWithRed:0.93 green:0.97 blue:1.00 alpha:1.0];
+
+        _bufferView = [[VCSampleBufferPreviewView alloc] initWithFrame:_containerView.bounds];
+        _bufferView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        _bufferView.backgroundColor = [UIColor colorWithRed:0.93 green:0.97 blue:1.00 alpha:1.0];
         _bufferView.displayLayer.videoGravity = AVLayerVideoGravityResizeAspectFill;
+        [self configureDisplayLayerTimebase];
+        [_containerView addSubview:_bufferView];
+
+        // Crisp native Retina HUD overlay inside the in-app preview box (PiP still uses bufferView)
+        [self setupInlinePreviewOverlay];
         _isCurrentlyPlaying = NO;
     }
     return self;
 }
 
+- (void)configureDisplayLayerTimebase {
+    CMTimebaseRef tb = NULL;
+    if (CMTimebaseCreateWithSourceClock(kCFAllocatorDefault, CMClockGetHostTimeClock(), &tb) == noErr && tb) {
+        CMTimebaseSetTime(tb, CMClockGetTime(CMClockGetHostTimeClock()));
+        CMTimebaseSetRate(tb, 1.0);
+        self.bufferView.displayLayer.controlTimebase = tb;
+        CFRelease(tb);
+    }
+}
+
+- (void)setupInlinePreviewOverlay {
+    UIView *overlay = [[UIView alloc] init];
+    overlay.backgroundColor = [UIColor colorWithRed:0.95 green:0.98 blue:1.00 alpha:0.96];
+    overlay.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.containerView addSubview:overlay];
+
+    self.inlineStatusBadge = [[UILabel alloc] init];
+    self.inlineStatusBadge.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    self.inlineStatusBadge.textAlignment = NSTextAlignmentCenter;
+    self.inlineStatusBadge.layer.cornerRadius = 11.0;
+    self.inlineStatusBadge.layer.masksToBounds = YES;
+    self.inlineStatusBadge.translatesAutoresizingMaskIntoConstraints = NO;
+
+    self.inlineCycleLabel = [[UILabel alloc] init];
+    self.inlineCycleLabel.font = [UIFont monospacedDigitSystemFontOfSize:13 weight:UIFontWeightBold];
+    self.inlineCycleLabel.textColor = [UIColor colorWithRed:0.06 green:0.11 blue:0.22 alpha:1.0];
+    self.inlineCycleLabel.textAlignment = NSTextAlignmentRight;
+    self.inlineCycleLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+    self.inlinePhraseLabel = [[UILabel alloc] init];
+    self.inlinePhraseLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+    self.inlinePhraseLabel.textColor = [UIColor colorWithRed:0.06 green:0.11 blue:0.22 alpha:1.0];
+    self.inlinePhraseLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+    self.inlineSubLabel = [[UILabel alloc] init];
+    self.inlineSubLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
+    self.inlineSubLabel.textColor = [UIColor colorWithRed:0.32 green:0.41 blue:0.55 alpha:1.0];
+    self.inlineSubLabel.translatesAutoresizingMaskIntoConstraints = NO;
+
+    self.inlineProgressView = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleBar];
+    self.inlineProgressView.layer.cornerRadius = 3.5;
+    self.inlineProgressView.clipsToBounds = YES;
+    self.inlineProgressView.trackTintColor = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.14];
+    self.inlineProgressView.progressTintColor = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0];
+    self.inlineProgressView.translatesAutoresizingMaskIntoConstraints = NO;
+
+    [overlay addSubview:self.inlineStatusBadge];
+    [overlay addSubview:self.inlineCycleLabel];
+    [overlay addSubview:self.inlinePhraseLabel];
+    [overlay addSubview:self.inlineSubLabel];
+    [overlay addSubview:self.inlineProgressView];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [overlay.topAnchor constraintEqualToAnchor:self.containerView.topAnchor],
+        [overlay.bottomAnchor constraintEqualToAnchor:self.containerView.bottomAnchor],
+        [overlay.leadingAnchor constraintEqualToAnchor:self.containerView.leadingAnchor],
+        [overlay.trailingAnchor constraintEqualToAnchor:self.containerView.trailingAnchor],
+
+        [self.inlineStatusBadge.topAnchor constraintEqualToAnchor:overlay.topAnchor constant:12],
+        [self.inlineStatusBadge.leadingAnchor constraintEqualToAnchor:overlay.leadingAnchor constant:14],
+        [self.inlineStatusBadge.heightAnchor constraintEqualToConstant:22],
+        [self.inlineStatusBadge.widthAnchor constraintGreaterThanOrEqualToConstant:84],
+
+        [self.inlineCycleLabel.centerYAnchor constraintEqualToAnchor:self.inlineStatusBadge.centerYAnchor],
+        [self.inlineCycleLabel.trailingAnchor constraintEqualToAnchor:overlay.trailingAnchor constant:-14],
+
+        [self.inlinePhraseLabel.topAnchor constraintEqualToAnchor:self.inlineStatusBadge.bottomAnchor constant:10],
+        [self.inlinePhraseLabel.leadingAnchor constraintEqualToAnchor:overlay.leadingAnchor constant:14],
+        [self.inlinePhraseLabel.trailingAnchor constraintEqualToAnchor:overlay.trailingAnchor constant:-14],
+
+        [self.inlineSubLabel.topAnchor constraintEqualToAnchor:self.inlinePhraseLabel.bottomAnchor constant:4],
+        [self.inlineSubLabel.leadingAnchor constraintEqualToAnchor:overlay.leadingAnchor constant:14],
+        [self.inlineSubLabel.trailingAnchor constraintEqualToAnchor:overlay.trailingAnchor constant:-14],
+
+        [self.inlineProgressView.bottomAnchor constraintEqualToAnchor:overlay.bottomAnchor constant:-12],
+        [self.inlineProgressView.leadingAnchor constraintEqualToAnchor:overlay.leadingAnchor constant:14],
+        [self.inlineProgressView.trailingAnchor constraintEqualToAnchor:overlay.trailingAnchor constant:-14],
+        [self.inlineProgressView.heightAnchor constraintEqualToConstant:7],
+    ]];
+}
+
+- (void)updateInlineOverlayWithSnapshot:(VCEngineSnapshot *)snap {
+    UIColor *accent = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0];
+    NSString *statusText = @"  ● 待机中  ";
+    if (snap.state == VCEngineStateRunning) {
+        accent = [UIColor colorWithRed:0.04 green:0.66 blue:0.42 alpha:1.0];
+        statusText = @"  ● 声控运行中  ";
+    } else if (snap.state == VCEngineStateCountdown) {
+        accent = [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:1.0];
+        statusText = @"  ● 即将启动  ";
+    } else if (snap.state == VCEngineStatePaused) {
+        accent = [UIColor colorWithRed:0.92 green:0.46 blue:0.05 alpha:1.0];
+        statusText = @"  ⏸ 已暂停  ";
+    }
+
+    self.inlineStatusBadge.text = statusText;
+    self.inlineStatusBadge.textColor = accent;
+    self.inlineStatusBadge.backgroundColor = [accent colorWithAlphaComponent:0.13];
+
+    self.inlineCycleLabel.text = snap.maxCycles > 0
+        ? [NSString stringWithFormat:@"%ld / %ld 轮", (long)snap.completedCycles, (long)snap.maxCycles]
+        : [NSString stringWithFormat:@"第 %ld 轮", (long)snap.completedCycles];
+
+    self.inlinePhraseLabel.text = [NSString stringWithFormat:@"录音 「%@」", snap.currentPhrase ?: @"主手势口令"];
+
+    if (snap.state == VCEngineStateCountdown) {
+        self.inlineSubLabel.text = [NSString stringWithFormat:@"请切回游戏 · %.1f 秒后自动播报", snap.countdownRemaining];
+    } else if (snap.state == VCEngineStateRunning) {
+        self.inlineSubLabel.text = [NSString stringWithFormat:@"下次触发 %.1f 秒 · 画中画可直接暂停", snap.countdownRemaining];
+    } else if (snap.state == VCEngineStatePaused) {
+        self.inlineSubLabel.text = @"已暂停 · 点继续或画中画播放键恢复";
+    } else {
+        self.inlineSubLabel.text = @"画中画悬浮窗预览 · 点开始后自动开启语音控制";
+    }
+
+    float progress = 0.0f;
+    if (snap.state == VCEngineStateRunning || snap.state == VCEngineStateCountdown) {
+        progress = 1.0f - (float)(snap.countdownRemaining / MAX(0.1, snap.countdownTotal));
+        progress = MAX(0.04f, MIN(1.0f, progress));
+    }
+    self.inlineProgressView.progressTintColor = accent;
+    self.inlineProgressView.progress = progress;
+}
+
 - (UIView *)previewContainerView {
-    return self.bufferView;
+    return self.containerView;
 }
 
 - (void)prepareIfNeeded {
     if (self.pipController) return;
     if (![AVPictureInPictureController isPictureInPictureSupported]) return;
 
-    // Push an initial frame immediately so AVSampleBufferDisplayLayer has valid dimensions
     [self renderSnapshot:[VCVoiceEngine sharedEngine].latestSnapshot force:YES];
 
     AVPictureInPictureControllerContentSource *source =
@@ -71,7 +210,6 @@ static const int kHUDHeight = 190;
     self.pipController = [[AVPictureInPictureController alloc] initWithContentSource:source];
     self.pipController.delegate = self;
     self.pipController.canStartPictureInPictureAutomaticallyFromInline = YES;
-    // Hide 15s skip-forward/backward buttons so only clean Play/Pause appears in PiP
     self.pipController.requiresLinearPlayback = YES;
 }
 
@@ -110,10 +248,11 @@ static const int kHUDHeight = 190;
 
 - (void)renderSnapshot:(VCEngineSnapshot *)snapshot force:(BOOL)force {
     if (!snapshot) return;
+    [self updateInlineOverlayWithSnapshot:snapshot];
+
     CFTimeInterval now = CACurrentMediaTime();
     BOOL stateChanged = (self.lastSnapshot == nil || self.lastSnapshot.state != snapshot.state ||
                          self.lastSnapshot.completedCycles != snapshot.completedCycles);
-    // Throttle routine countdown redraws to ~4 FPS to keep CPU/battery ultra-low
     if (!force && !stateChanged && (now - self.lastRenderTime) < 0.24) {
         return;
     }

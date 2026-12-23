@@ -225,8 +225,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
             self.contentStack.alpha = 1.0;
             self.contentStack.transform = CGAffineTransformIdentity;
         } completion:nil];
+        [self.scrollView setContentOffset:CGPointMake(0, -self.scrollView.contentInset.top) animated:NO];
     }
-    [self.scrollView setContentOffset:CGPointMake(0, -self.scrollView.contentInset.top) animated:NO];
 }
 
 #pragma mark - Blue & White Glass Card Helpers
@@ -441,12 +441,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [self.contentStack addArrangedSubview:heroCard];
 
     // Card 2: Automatic Voice Control On/Off Linkage
-    BOOL isRecStopClip = [self.recordingTargetKey isEqualToString:kStopClipRecordingSentinel];
     UIStackView *autoStack = nil;
     UIView *autoCard = [self makeGlassCardWithStack:&autoStack
-                                               tint:isRecStopClip
-                                                ? [UIColor colorWithRed:1.0 green:0.90 blue:0.90 alpha:0.85]
-                                                : [UIColor colorWithRed:0.94 green:0.98 blue:1.00 alpha:0.78]];
+                                               tint:[UIColor colorWithRed:0.94 green:0.98 blue:1.00 alpha:0.78]];
 
     UILabel *autoHdr = [[UILabel alloc] init];
     autoHdr.text = @"语音控制自动开关联动";
@@ -463,7 +460,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     NSString *offSub = [preset hasValidStopVoiceClip]
         ? [NSString stringWithFormat:@"前台调用「%@」· 后台定时结束播报关闭录音 (%.1fs)",
            preset.disableShortcutName, preset.stopVoiceClipDuration]
-        : [NSString stringWithFormat:@"前台调用「%@」· 建议下方录一句「关闭语音控制」供后台自动关",
+        : [NSString stringWithFormat:@"前台调用「%@」· 请在「口令录音」录一句「关闭语音控制」供后台自动关",
            preset.disableShortcutName];
     [autoStack addArrangedSubview:[self makeSwitchRowWithTitle:@"停止时自动关闭语音控制"
                                                       subtitle:offSub
@@ -501,16 +498,15 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     vcActionRow.spacing = 8.0;
     vcActionRow.distribution = UIStackViewDistributionFillEqually;
 
-    UIButton *recStopBtn = [self makeChipButton:(isRecStopClip ? @"⏹ 停止录制" : ([preset hasValidStopVoiceClip] ? @"🎙 重录关闭音" : @"🎙 录关闭语音控制"))
-                                         active:isRecStopClip
-                                            tag:0
-                                         action:@selector(recordStopVoiceClipTapped)];
-    if (isRecStopClip) {
-        recStopBtn.backgroundColor = [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0];
-        [recStopBtn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
-    }
+    NSString *stopJumpTitle = [preset hasValidStopVoiceClip]
+        ? [NSString stringWithFormat:@"🎙 关闭音已录 (%.1fs)", MAX(0.3, preset.stopVoiceClipDuration)]
+        : @"🎙 去录「关闭语音控制」";
+    UIButton *jumpStopRecBtn = [self makeChipButton:stopJumpTitle
+                                             active:![preset hasValidStopVoiceClip]
+                                                tag:0
+                                             action:@selector(jumpToStopClipCardTapped)];
     UIButton *editNamesBtn = [self makeChipButton:@"改快捷指令名" active:NO tag:0 action:@selector(editShortcutNamesTapped)];
-    [vcActionRow addArrangedSubview:recStopBtn];
+    [vcActionRow addArrangedSubview:jumpStopRecBtn];
     [vcActionRow addArrangedSubview:editNamesBtn];
 
     if ([preset hasValidStopVoiceClip]) {
@@ -627,6 +623,29 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
 #pragma mark - Tab 1: Pure Recording Studio
 
+- (UIView *)makeCardIconBadgeWithSymbol:(NSString *)symbolName tintColor:(UIColor *)tintColor {
+    UIView *badge = [[UIView alloc] init];
+    badge.backgroundColor = [tintColor colorWithAlphaComponent:0.13];
+    badge.layer.cornerRadius = 11.0;
+    badge.layer.cornerCurve = kCACornerCurveContinuous;
+    badge.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIImageSymbolConfiguration *cfg = [UIImageSymbolConfiguration configurationWithPointSize:18.0 weight:UIImageSymbolWeightSemibold];
+    UIImageView *iv = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbolName withConfiguration:cfg]];
+    iv.tintColor = tintColor;
+    iv.contentMode = UIViewContentModeScaleAspectFit;
+    iv.translatesAutoresizingMaskIntoConstraints = NO;
+    [badge addSubview:iv];
+
+    [NSLayoutConstraint activateConstraints:@[
+        [badge.widthAnchor constraintEqualToConstant:34.0],
+        [badge.heightAnchor constraintEqualToConstant:34.0],
+        [iv.centerXAnchor constraintEqualToAnchor:badge.centerXAnchor],
+        [iv.centerYAnchor constraintEqualToAnchor:badge.centerYAnchor],
+    ]];
+    return badge;
+}
+
 - (void)buildRecordingStudioTabForPreset:(VCRoutinePreset *)preset {
     UIStackView *topRow = [[UIStackView alloc] init];
     topRow.axis = UILayoutConstraintAxisHorizontal;
@@ -652,16 +671,20 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [self.contentStack addArrangedSubview:topRow];
 
     UILabel *tip = [[UILabel alloc] init];
-    tip.text = @"纯真人录音模式：点击每张卡片的「开始录制声音」，清晰念出你在系统语音控制里保存的手势名称（约 1 秒），再点停止即可保存。";
+    tip.text = @"纯真人录音模式：在下方「主手势口令」与「关闭语音控制」卡片中分别点「点击开始录制声音」，清晰念出口令（约 1 秒）再点停止即可保存。";
     tip.font = [UIFont systemFontOfSize:12.5];
     tip.textColor = [VCGlassKit secondarySlateText];
     tip.numberOfLines = 0;
     [self.contentStack addArrangedSubview:tip];
 
+    // 1. Gesture step cards (#1 主手势口令, etc.)
     for (NSUInteger i = 0; i < preset.steps.count; i++) {
         VCVoiceStep *step = preset.steps[i];
         BOOL isRecThis = [self.recordingTargetKey isEqualToString:step.stepId];
         BOOL hasRec = [step hasValidRecording];
+        UIColor *accent = isRecThis
+            ? [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0]
+            : [VCGlassKit primaryBlue];
 
         UIStackView *sStack = nil;
         UIColor *cardTint = isRecThis
@@ -672,7 +695,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         UIStackView *hdr = [[UIStackView alloc] init];
         hdr.axis = UILayoutConstraintAxisHorizontal;
         hdr.alignment = UIStackViewAlignmentCenter;
-        hdr.spacing = 8.0;
+        hdr.spacing = 10.0;
+
+        UIView *iconBadge = [self makeCardIconBadgeWithSymbol:@"waveform.circle.fill" tintColor:accent];
 
         UILabel *title = [[UILabel alloc] init];
         title.text = [NSString stringWithFormat:@"#%lu 「%@」", (unsigned long)(i + 1), step.label];
@@ -685,6 +710,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         sw.onTintColor = [VCGlassKit primaryBlue];
         [sw addTarget:self action:@selector(stepSwitchChanged:) forControlEvents:UIControlEventValueChanged];
 
+        [hdr addArrangedSubview:iconBadge];
         [hdr addArrangedSubview:title];
         [hdr addArrangedSubview:sw];
         [sStack addArrangedSubview:hdr];
@@ -707,9 +733,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         VCGlassButton *recMainBtn = [[VCGlassButton alloc]
             initWithTitle:(isRecThis ? @"停止并保存录音" : (hasRec ? @"重新录制声音" : @"点击开始录制声音"))
                symbolName:(isRecThis ? @"stop.circle.fill" : @"mic.circle.fill")
-                tintColor:(isRecThis
-                           ? [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0]
-                           : [VCGlassKit primaryBlue])
+                tintColor:accent
           foregroundColor:[UIColor whiteColor]];
         recMainBtn.tag = (NSInteger)i;
         [recMainBtn.heightAnchor constraintEqualToConstant:46].active = YES;
@@ -737,6 +761,80 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
         [self.contentStack addArrangedSubview:card];
     }
+
+    // 2. Equal-weight 「关闭语音控制」 recording card
+    BOOL isRecStop = [self.recordingTargetKey isEqualToString:kStopClipRecordingSentinel];
+    BOOL hasStopRec = [preset hasValidStopVoiceClip];
+    UIColor *stopAccent = isRecStop
+        ? [UIColor colorWithRed:0.92 green:0.22 blue:0.22 alpha:1.0]
+        : [VCGlassKit primaryBlue];
+
+    UIStackView *stopStack = nil;
+    UIColor *stopCardTint = isRecStop
+        ? [UIColor colorWithRed:1.00 green:0.91 blue:0.91 alpha:0.88]
+        : (hasStopRec ? [UIColor colorWithRed:0.93 green:0.98 blue:1.00 alpha:0.82] : nil);
+    UIView *stopCard = [self makeGlassCardWithStack:&stopStack tint:stopCardTint];
+
+    UIStackView *stopHdr = [[UIStackView alloc] init];
+    stopHdr.axis = UILayoutConstraintAxisHorizontal;
+    stopHdr.alignment = UIStackViewAlignmentCenter;
+    stopHdr.spacing = 10.0;
+
+    UIView *stopBadge = [self makeCardIconBadgeWithSymbol:@"power.circle.fill" tintColor:stopAccent];
+
+    UILabel *stopTitle = [[UILabel alloc] init];
+    stopTitle.text = @"结束 「关闭语音控制」";
+    stopTitle.font = [UIFont systemFontOfSize:17 weight:UIFontWeightBold];
+    stopTitle.textColor = [VCGlassKit deepNavyText];
+
+    UISwitch *stopSw = [[UISwitch alloc] init];
+    stopSw.on = preset.autoDisableVoiceControlOnStop;
+    stopSw.onTintColor = [VCGlassKit primaryBlue];
+    [stopSw addTarget:self action:@selector(autoDisableSwitchChanged:) forControlEvents:UIControlEventValueChanged];
+
+    [stopHdr addArrangedSubview:stopBadge];
+    [stopHdr addArrangedSubview:stopTitle];
+    [stopHdr addArrangedSubview:stopSw];
+    [stopStack addArrangedSubview:stopHdr];
+
+    UILabel *stopMeta = [[UILabel alloc] init];
+    if (isRecStop) {
+        stopMeta.text = @"🔴 正在录音... 请清晰念出「关闭语音控制」";
+        stopMeta.textColor = [UIColor colorWithRed:0.88 green:0.18 blue:0.18 alpha:1.0];
+    } else if (hasStopRec) {
+        stopMeta.text = [NSString stringWithFormat:@"🎙 已录音 (%.1fs)  ·  挂机结束时自动播报关闭",
+                         MAX(0.3, preset.stopVoiceClipDuration)];
+        stopMeta.textColor = [VCGlassKit primaryBlue];
+    } else {
+        stopMeta.text = @"⚠ 尚未录制声音  ·  用于定时/定次结束时自动关闭声控";
+        stopMeta.textColor = [UIColor colorWithRed:0.82 green:0.46 blue:0.04 alpha:1.0];
+    }
+    stopMeta.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    stopMeta.numberOfLines = 0;
+    [stopStack addArrangedSubview:stopMeta];
+
+    VCGlassButton *recStopMainBtn = [[VCGlassButton alloc]
+        initWithTitle:(isRecStop ? @"停止并保存录音" : (hasStopRec ? @"重新录制关闭声音" : @"点击开始录制声音"))
+           symbolName:(isRecStop ? @"stop.circle.fill" : @"mic.circle.fill")
+            tintColor:stopAccent
+      foregroundColor:[UIColor whiteColor]];
+    [recStopMainBtn.heightAnchor constraintEqualToConstant:46].active = YES;
+    [recStopMainBtn addTarget:self action:@selector(recordStopVoiceClipTapped) forControlEvents:UIControlEventTouchUpInside];
+    [stopStack addArrangedSubview:recStopMainBtn];
+
+    UIStackView *stopActions = [[UIStackView alloc] init];
+    stopActions.axis = UILayoutConstraintAxisHorizontal;
+    stopActions.spacing = 8.0;
+    stopActions.distribution = UIStackViewDistributionFillEqually;
+
+    UIButton *testStopBtn = [self makeChipButton:@"🔊 试播关闭音" active:NO tag:0 action:@selector(testStopClipTapped)];
+    testStopBtn.alpha = hasStopRec ? 1.0 : 0.4;
+    UIButton *editStopShortcutBtn = [self makeChipButton:@"改快捷指令名" active:NO tag:0 action:@selector(editShortcutNamesTapped)];
+    [stopActions addArrangedSubview:testStopBtn];
+    [stopActions addArrangedSubview:editStopShortcutBtn];
+    [stopStack addArrangedSubview:stopActions];
+
+    [self.contentStack addArrangedSubview:stopCard];
 }
 
 #pragma mark - Tab 2: Setup Guide
@@ -758,8 +856,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         },
         @{
             @"num": @"03",
-            @"title": @"在本 App 录制真人触发声音",
-            @"body": @"切换到「口令录音」点「点击开始录制声音」，清晰念一遍刚才的手势名（约 1 秒）。若使用定时/定次自动结束，顺便在「主控台」点「🎙 录关闭语音控制」念一句「关闭语音控制」，挂机结束时即使在游戏里也会自动关闭声控。",
+            @"title": @"在本 App 录制真人触发与关闭声音",
+            @"body": @"切换到「口令录音」，分别在「主手势口令」和「关闭语音控制」两张卡片里点击「点击开始录制声音」，清晰念出手势名和「关闭语音控制」（各约 1 秒），挂机循环和结束自动关声控即可一步到位。",
             @"tint": [UIColor colorWithRed:0.93 green:0.97 blue:1.00 alpha:0.80],
         },
         @{
@@ -931,6 +1029,19 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [[VCRoutineStore sharedStore] save];
 }
 
+- (void)jumpToStopClipCardTapped {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
+    self.currentTab = 1;
+    [self.glassTabBar setSelectedIndex:1 animated:YES];
+    [self rebuildCurrentTabAnimated:YES];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [self.view layoutIfNeeded];
+        CGFloat maxOffsetY = MAX(-self.scrollView.contentInset.top,
+                                 self.scrollView.contentSize.height - self.scrollView.bounds.size.height + self.scrollView.contentInset.bottom);
+        [self.scrollView setContentOffset:CGPointMake(0, maxOffsetY) animated:YES];
+    });
+}
+
 - (void)recordStopVoiceClipTapped {
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
@@ -961,8 +1072,13 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 }
 
 - (void)testStopClipTapped {
+    VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
-    [[VCVoiceEngine sharedEngine] testStopClipForPreset:[VCRoutineStore sharedStore].activePreset];
+    if (![p hasValidStopVoiceClip]) {
+        [self showAlertTitle:@"尚未录音" message:@"请先在「关闭语音控制」卡片点击「点击开始录制声音」录下「关闭语音控制」。"];
+        return;
+    }
+    [[VCVoiceEngine sharedEngine] testStopClipForPreset:p];
 }
 
 - (void)installEnableShortcutTapped {
