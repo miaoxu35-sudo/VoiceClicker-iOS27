@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.4.0</string>
+    <string>1.5.0</string>
     <key>CFBundleVersion</key>
-    <string>5</string>
+    <string>6</string>
     <key>LSApplicationQueriesSchemes</key>
     <array>
         <string>shortcuts</string>
@@ -33,7 +33,11 @@
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>MinimumOSVersion</key>
-    <string>15.0</string>
+    <string>16.2</string>
+    <key>NSSupportsLiveActivities</key>
+    <true/>
+    <key>NSSupportsLiveActivitiesFrequentUpdates</key>
+    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>用于录制您自己的语音控制触发口令，提升系统语音控制识别准确率</string>
     <key>UIBackgroundModes</key>

@@ -1,4 +1,4 @@
-name: Build VoiceClicker IPA (iOS 27 Liquid Glass)
+name: Build VoiceClicker IPA (iOS 27 Liquid Glass + Dynamic Island)
 
 on:
   push:
@@ -12,8 +12,74 @@ permissions:
   contents: write
 
 jobs:
-  build-ipa:
-    name: Build arm64 VoiceClicker.ipa
+  build-dynamic-island:
+    name: Build Dynamic Island IPA (macOS Xcode)
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodebuild -version
+          xcodegen --version
+
+      - name: Generate App Icons & Xcode Project
+        run: |
+          python3 scripts/generate_icons.py resources
+          xcodegen generate
+
+      - name: Build VoiceClicker.app + VoiceClickerWidget.appex (arm64)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project VoiceClicker.xcodeproj \
+            -scheme VoiceClicker \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CONFIGURATION_BUILD_DIR="$PWD/build_xcode" \
+            build
+
+      - name: Package VoiceClicker-DynamicIsland.ipa
+        run: |
+          APP_DIR="$PWD/build_xcode/VoiceClicker.app"
+          EXT_DIR="$APP_DIR/PlugIns/VoiceClickerWidget.appex"
+          test -d "$APP_DIR"
+          test -d "$EXT_DIR"
+          file "$APP_DIR/VoiceClicker"
+          file "$EXT_DIR/VoiceClickerWidget"
+
+          # Ad-hoc sign extension first, then main app for clean Mach-O code signatures
+          codesign --force --sign - "$EXT_DIR"
+          codesign --force --sign - "$APP_DIR"
+
+          mkdir -p "$PWD/dist_island/Payload"
+          cp -R "$APP_DIR" "$PWD/dist_island/Payload/VoiceClicker.app"
+          (cd "$PWD/dist_island" && zip -qr "VoiceClicker-DynamicIsland.ipa" Payload)
+          cp "$PWD/dist_island/VoiceClicker-DynamicIsland.ipa" "$PWD/dist_island/VoiceClicker.ipa"
+          ls -lh "$PWD/dist_island/VoiceClicker-DynamicIsland.ipa"
+
+      - name: Upload Dynamic Island IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VoiceClicker-DynamicIsland-IPA
+          path: |
+            dist_island/VoiceClicker-DynamicIsland.ipa
+            dist_island/VoiceClicker.ipa
+          retention-days: 30
+
+  build-lite:
+    name: Build Single-AppID Lite IPA (Ubuntu Clang)
     runs-on: ubuntu-latest
 
     steps:
@@ -32,26 +98,52 @@ jobs:
           gh release download --repo ProcursusTeam/ldid -p 'ldid_linux_x86_64' -D /tmp/ios-toolchain --clobber
           chmod +x /tmp/ios-toolchain/ldid_linux_x86_64
 
-      - name: Build VoiceClicker.ipa
+      - name: Build VoiceClicker-NoIsland-Lite.ipa
         run: |
           chmod +x scripts/build_ipa.sh scripts/generate_icons.py
           ./scripts/build_ipa.sh build
-          cd build && sha256sum VoiceClicker.ipa > SHA256SUMS.txt && cat SHA256SUMS.txt
+          mkdir -p dist_lite
+          cp build/VoiceClicker.ipa dist_lite/VoiceClicker-NoIsland-Lite.ipa
+          ls -lh dist_lite/VoiceClicker-NoIsland-Lite.ipa
 
-      - name: Upload IPA Artifact
+      - name: Upload Lite IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VoiceClicker-iOS27-IPA
-          path: |
-            build/VoiceClicker.ipa
-            build/SHA256SUMS.txt
+          name: VoiceClicker-Lite-IPA
+          path: dist_lite/VoiceClicker-NoIsland-Lite.ipa
           retention-days: 30
 
+  release:
+    name: Publish GitHub Release
+    needs: [ build-dynamic-island, build-lite ]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download Dynamic Island IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: VoiceClicker-DynamicIsland-IPA
+          path: release_assets
+
+      - name: Download Lite IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: VoiceClicker-Lite-IPA
+          path: release_assets
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd release_assets
+          sha256sum VoiceClicker-DynamicIsland.ipa VoiceClicker.ipa VoiceClicker-NoIsland-Lite.ipa > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Publish GitHub Release (on version tag)
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/VoiceClicker.ipa
-            build/SHA256SUMS.txt
+            release_assets/VoiceClicker-DynamicIsland.ipa
+            release_assets/VoiceClicker.ipa
+            release_assets/VoiceClicker-NoIsland-Lite.ipa
+            release_assets/SHA256SUMS.txt
           generate_release_notes: true

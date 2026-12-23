@@ -1,2 +1,7 @@
-build
+build/
+build_xcode/
+dist_island/
+dist_lite/
+resources/
+VoiceClicker.xcodeproj/
 .DS_Store

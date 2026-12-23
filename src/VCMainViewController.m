@@ -1,6 +1,6 @@
 //
 //  VCMainViewController.m
-//  VoiceClicker v1.3.0 (iOS 27 Blue & White Liquid Glass Theme)
+//  VoiceClicker v1.5.0 (iOS 27 Blue & White Liquid Glass + Native Dynamic Island)
 //
 
 #import "VCMainViewController.h"
@@ -9,6 +9,13 @@
 #import "VCVoiceEngine.h"
 #import "VCPiPHUDController.h"
 #import <QuartzCore/QuartzCore.h>
+
+#if __has_include("VoiceClicker-Swift.h")
+#import "VoiceClicker-Swift.h"
+#define VC_HAS_DYNAMIC_ISLAND 1
+#else
+#define VC_HAS_DYNAMIC_ISLAND 0
+#endif
 
 static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP__";
 static NSString *const kEnableVoiceControlShortcutURL  = @"https://www.icloud.com/shortcuts/f963c16d0cb049b8a3965a526d43ba5f";
@@ -29,6 +36,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
 @property (nonatomic, weak, nullable) VCGlassButton *primaryRunBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *stopBtn;
+@property (nonatomic, weak, nullable) VCGlassButton *islandToggleBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *pipToggleBtn;
 @property (nonatomic, weak, nullable) UILabel *liveStatusLabel;
 @property (nonatomic, weak, nullable) UILabel *liveCycleValueLabel;
@@ -38,6 +46,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 
 @property (nonatomic, assign) NSInteger currentTab;
 @property (nonatomic, copy, nullable) NSString *recordingTargetKey;
+@property (nonatomic, assign) BOOL wasEngineActive;
 
 @end
 
@@ -168,13 +177,14 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [VCVoiceEngine sharedEngine].onSnapshotUpdated = ^(VCEngineSnapshot *snap) {
         [weakSelf applyLiveSnapshot:snap];
         [weakSelf.pipHUD renderSnapshot:snap];
+        [weakSelf syncDynamicIslandWithSnapshot:snap];
     };
 
     self.pipHUD.onPiPStateChanged = ^(BOOL active) {
-        [weakSelf.pipToggleBtn updateTitle:active ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
+        [weakSelf.pipToggleBtn updateTitle:active ? @"关闭悬浮窗" : @"画中画悬浮窗"
                                 symbolName:active ? @"pip.exit" : @"pip.enter"
                                  tintColor:active
-                                    ? [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.92]
+                                    ? [UIColor colorWithRed:0.00 green:0.48 blue:1.00 alpha:0.95]
                                     : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.86]
                            foregroundColor:active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
     };
@@ -193,6 +203,31 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
             }
         }
     };
+
+#if VC_HAS_DYNAMIC_ISLAND
+    VCLiveActivityManager *island = [VCLiveActivityManager shared];
+    island.onTogglePauseResume = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
+            if (eng.state == VCEngineStateRunning || eng.state == VCEngineStateCountdown) {
+                [eng pause];
+            } else if (eng.state == VCEngineStatePaused) {
+                [eng resume];
+            } else {
+                [eng startWithPreset:[VCRoutineStore sharedStore].activePreset errorReason:nil];
+            }
+        });
+    };
+    island.onStopRequested = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[VCVoiceEngine sharedEngine] stopWithNote:@"已通过灵动岛停止并关闭语音控制" triggerVoiceControlOff:YES];
+            [[VCLiveActivityManager shared] endWithStatusNote:@"已停止挂机并关闭语音控制"];
+        });
+    };
+    island.onActivityStateChanged = ^(BOOL active) {
+        [weakSelf refreshDynamicIslandButtonWithActive:active];
+    };
+#endif
 }
 
 #pragma mark - Tab Switching
@@ -413,16 +448,37 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [btnRow addArrangedSubview:stopBtn];
     [heroStack addArrangedSubview:btnRow];
 
-    VCGlassButton *pipBtn = [[VCGlassButton alloc] initWithTitle:self.pipHUD.isPiPActive ? @"关闭悬浮窗" : @"开启游戏画中画悬浮窗"
+    UIStackView *hudRow = [[UIStackView alloc] init];
+    hudRow.axis = UILayoutConstraintAxisHorizontal;
+    hudRow.spacing = 10.0;
+    hudRow.distribution = UIStackViewDistributionFillEqually;
+
+    BOOL islandOn = [self isDynamicIslandActive];
+    VCGlassButton *islandBtn = [[VCGlassButton alloc] initWithTitle:(islandOn ? @"关闭灵动岛" : @"开启灵动岛")
+                                                         symbolName:@"rectangle.topthird.inset.filled"
+                                                          tintColor:islandOn
+                                                                ? [VCGlassKit primaryBlue]
+                                                                : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.90]
+                                                    foregroundColor:islandOn ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
+    islandBtn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
+    [islandBtn addTarget:self action:@selector(tapToggleDynamicIsland) forControlEvents:UIControlEventTouchUpInside];
+    [islandBtn.heightAnchor constraintEqualToConstant:46].active = YES;
+    self.islandToggleBtn = islandBtn;
+
+    VCGlassButton *pipBtn = [[VCGlassButton alloc] initWithTitle:self.pipHUD.isPiPActive ? @"关闭悬浮窗" : @"画中画悬浮窗"
                                                       symbolName:self.pipHUD.isPiPActive ? @"pip.exit" : @"pip.enter"
                                                        tintColor:self.pipHUD.isPiPActive
                                                             ? [VCGlassKit primaryBlue]
-                                                            : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.86]
+                                                            : [UIColor colorWithRed:0.92 green:0.96 blue:1.00 alpha:0.86]
                                                  foregroundColor:self.pipHUD.isPiPActive ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
+    pipBtn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
     [pipBtn addTarget:self action:@selector(tapTogglePiP) forControlEvents:UIControlEventTouchUpInside];
     [pipBtn.heightAnchor constraintEqualToConstant:46].active = YES;
     self.pipToggleBtn = pipBtn;
-    [heroStack addArrangedSubview:pipBtn];
+
+    [hudRow addArrangedSubview:islandBtn];
+    [hudRow addArrangedSubview:pipBtn];
+    [heroStack addArrangedSubview:hudRow];
 
     UIStackView *statsRow = [[UIStackView alloc] init];
     statsRow.axis = UILayoutConstraintAxisHorizontal;
@@ -862,8 +918,8 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
         },
         @{
             @"num": @"04",
-            @"title": @"一键开始挂机与画中画悬浮控制",
-            @"body": @"在「主控台」点「开始挂机」即可自动开启语音控制并进入循环；点「开启游戏画中画悬浮窗」可在游戏画面角落实时查看轮数并随时暂停；点「停止」会自动关闭语音控制。",
+            @"title": @"一键开始挂机与灵动岛实时控台",
+            @"body": @"在「主控台」点「开始挂机」会自动开启语音控制并激活顶部灵动岛实时控台；在游戏里长按灵动岛可直接点「暂停/继续」或「停止关声控」（无需切回 App）。横屏全屏游戏时也可开启「画中画悬浮窗」作为备选。",
             @"tint": [UIColor colorWithRed:0.96 green:0.98 blue:1.00 alpha:0.80],
         },
     ];
@@ -940,7 +996,70 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
     [self.contentStack addArrangedSubview:ctaRow];
 }
 
-#pragma mark - Live UI Updates
+#pragma mark - Live UI & Dynamic Island Updates
+
+- (BOOL)isDynamicIslandActive {
+#if VC_HAS_DYNAMIC_ISLAND
+    return [VCLiveActivityManager shared].isActive;
+#else
+    return NO;
+#endif
+}
+
+- (void)refreshDynamicIslandButtonWithActive:(BOOL)active {
+    [self.islandToggleBtn updateTitle:(active ? @"关闭灵动岛" : @"开启灵动岛")
+                           symbolName:@"rectangle.topthird.inset.filled"
+                            tintColor:active
+                                ? [VCGlassKit primaryBlue]
+                                : [UIColor colorWithRed:0.88 green:0.94 blue:1.00 alpha:0.90]
+                      foregroundColor:active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
+}
+
+- (void)startDynamicIslandWithSnapshot:(VCEngineSnapshot *)snap showErrorAlert:(BOOL)showAlert {
+#if VC_HAS_DYNAMIC_ISLAND
+    NSString *presetName = snap.presetName.length > 0 ? snap.presetName : ([VCRoutineStore sharedStore].activePreset.name ?: @"默认方案");
+    __weak typeof(self) weakSelf = self;
+    [[VCLiveActivityManager shared] startWithPresetName:presetName
+                                              stateCode:(NSInteger)snap.state
+                                                 phrase:(snap.currentPhrase ?: @"")
+                                             statusNote:(snap.statusNote ?: @"准备就绪")
+                                        completedCycles:snap.completedCycles
+                                              maxCycles:snap.maxCycles
+                                         elapsedSeconds:(NSInteger)snap.elapsedSeconds
+                                     countdownRemaining:snap.countdownRemaining
+                                             completion:^(BOOL started, NSString * _Nullable errorMsg) {
+        [weakSelf refreshDynamicIslandButtonWithActive:started];
+        if (!started && showAlert && errorMsg.length > 0) {
+            [weakSelf showAlertTitle:@"无法开启灵动岛" message:errorMsg];
+        }
+    }];
+#else
+    if (showAlert) {
+        [self showAlertTitle:@"当前为无扩展轻量版" message:@"请安装带灵动岛扩展的 VoiceClicker-DynamicIsland.ipa 以启用原生灵动岛实时控台。"];
+    }
+#endif
+}
+
+- (void)syncDynamicIslandWithSnapshot:(VCEngineSnapshot *)snap {
+    BOOL nowActive = (snap.state == VCEngineStateRunning || snap.state == VCEngineStateCountdown || snap.state == VCEngineStatePaused);
+#if VC_HAS_DYNAMIC_ISLAND
+    VCLiveActivityManager *island = [VCLiveActivityManager shared];
+    if (snap.state == VCEngineStateIdle && self.wasEngineActive) {
+        if (island.isActive) {
+            [island endWithStatusNote:(snap.statusNote ?: @"已停止挂机")];
+        }
+    } else if (island.isActive) {
+        [island updateWithStateCode:(NSInteger)snap.state
+                             phrase:(snap.currentPhrase ?: @"")
+                         statusNote:(snap.statusNote ?: @"运行中")
+                    completedCycles:snap.completedCycles
+                          maxCycles:snap.maxCycles
+                     elapsedSeconds:(NSInteger)snap.elapsedSeconds
+                 countdownRemaining:snap.countdownRemaining];
+    }
+#endif
+    self.wasEngineActive = nowActive;
+}
 
 - (void)applyLiveSnapshot:(VCEngineSnapshot *)snap {
     BOOL active = (snap.state == VCEngineStateRunning || snap.state == VCEngineStateCountdown);
@@ -1002,6 +1121,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
             self.currentTab = 1;
             [self.glassTabBar setSelectedIndex:1 animated:YES];
             [self rebuildCurrentTabAnimated:YES];
+        } else {
+            // Start native Dynamic Island immediately while app is still in foreground
+            [self startDynamicIslandWithSnapshot:eng.latestSnapshot showErrorAlert:NO];
         }
     }
 }
@@ -1009,6 +1131,22 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 - (void)tapStop {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
     [[VCVoiceEngine sharedEngine] stopWithNote:@"已停止挂机并自动关闭语音控制" triggerVoiceControlOff:YES];
+#if VC_HAS_DYNAMIC_ISLAND
+    [[VCLiveActivityManager shared] endWithStatusNote:@"已停止挂机"];
+#endif
+}
+
+- (void)tapToggleDynamicIsland {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
+#if VC_HAS_DYNAMIC_ISLAND
+    if ([VCLiveActivityManager shared].isActive) {
+        [[VCLiveActivityManager shared] endWithStatusNote:@"已关闭灵动岛控台"];
+    } else {
+        [self startDynamicIslandWithSnapshot:[VCVoiceEngine sharedEngine].latestSnapshot showErrorAlert:YES];
+    }
+#else
+    [self showAlertTitle:@"当前为无扩展轻量版" message:@"请安装带灵动岛扩展的 VoiceClicker-DynamicIsland.ipa 以启用原生灵动岛实时控台。"];
+#endif
 }
 
 - (void)tapTogglePiP {

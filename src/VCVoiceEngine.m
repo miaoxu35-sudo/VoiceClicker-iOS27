@@ -225,9 +225,9 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
 
     [self startTickTimer];
 
-    // Automatically invoke "开启语音控制" Shortcut right after keep-alive & timer start
+    // Automatically invoke "开启语音控制" Shortcut right after keep-alive & Dynamic Island request
     if (preset.autoEnableVoiceControlOnStart && preset.enableShortcutName.length > 0) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (self.state == VCEngineStateCountdown || self.state == VCEngineStateRunning) {
                 [self runAppleShortcutNamed:preset.enableShortcutName];
             }
