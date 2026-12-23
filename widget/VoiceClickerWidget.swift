@@ -6,6 +6,7 @@
 import ActivityKit
 import Foundation
 import SwiftUI
+import VCShared
 import WidgetKit
 
 private extension Color {

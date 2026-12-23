@@ -14,7 +14,7 @@ EXT_DIR="$APP_DIR/PlugIns/VoiceClickerWidget.appex"
 rm -rf "$OUT_DIR"
 mkdir -p "$OBJ_DIR" "$MOD_CACHE" "$APP_DIR" "$EXT_DIR"
 
-echo "[1/6] Checking toolchain & preparing clean iOS Swift resource-dir..."
+echo "[1/7] Checking toolchain & preparing clean iOS Swift resource-dir..."
 "$SWIFTC" --version
 clang --version | head -n 1
 test -d "$SDK" || { echo "Missing SDK at $SDK"; exit 1; }
@@ -38,11 +38,10 @@ SWIFTUI_IFACE="$SDK/System/Library/Frameworks/SwiftUI.framework/Modules/SwiftUI.
 if [ -f "$SWIFTUI_IFACE" ]; then
   sed -i 's/Accessing Environment<\\(Value.self)>'\''s value/Accessing Environment'\''s value/g' "$SWIFTUI_IFACE"
 fi
-ls -la "$SWIFT_RES_DIR"
 
 TARGET="arm64-apple-ios16.2"
 
-echo "[2/6] Cross-compiling main app Swift sources (ActivityKit bridge)..."
+echo "[2/7] Cross-compiling shared ActivityAttributes module (VCShared)..."
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
@@ -51,14 +50,30 @@ echo "[2/6] Cross-compiling main app Swift sources (ActivityKit bridge)..."
   -wmo \
   -module-cache-path "$MOD_CACHE" \
   -parse-as-library \
+  -application-extension \
+  -module-name VCShared \
+  -O \
+  -emit-module -emit-module-path "$OBJ_DIR/VCShared.swiftmodule" \
+  -emit-object -o "$OBJ_DIR/VCShared.o" \
+  "$ROOT_DIR/shared/VCLiveActivityAttributes.swift"
+
+echo "[3/7] Cross-compiling main app Swift bridge (VCLiveActivityManager)..."
+"$SWIFTC" \
+  -target "$TARGET" \
+  -sdk "$SDK" \
+  -resource-dir "$SWIFT_RES_DIR" \
+  -swift-version 5 \
+  -wmo \
+  -module-cache-path "$MOD_CACHE" \
+  -parse-as-library \
+  -I "$OBJ_DIR" \
   -module-name VoiceClicker \
   -O \
   -emit-object -o "$OBJ_DIR/VCAppSwift.o" \
   -emit-objc-header -emit-objc-header-path "$OBJ_DIR/VoiceClicker-Swift.h" \
-  "$ROOT_DIR/shared/VCLiveActivityAttributes.swift" \
   "$ROOT_DIR/src/VCLiveActivityManager.swift"
 
-echo "[3/6] Cross-compiling main app Objective-C sources..."
+echo "[4/7] Cross-compiling main app Objective-C sources..."
 OBJC_FILES=(
   "$ROOT_DIR/src/VCGlassKit.m"
   "$ROOT_DIR/src/VCModels.m"
@@ -68,7 +83,7 @@ OBJC_FILES=(
   "$ROOT_DIR/src/main.m"
 )
 
-OBJ_LIST=("$OBJ_DIR/VCAppSwift.o")
+OBJ_LIST=("$OBJ_DIR/VCShared.o" "$OBJ_DIR/VCAppSwift.o")
 for f in "${OBJC_FILES[@]}"; do
   base="$(basename "$f" .m)"
   clang \
@@ -85,11 +100,12 @@ for f in "${OBJC_FILES[@]}"; do
   OBJ_LIST+=("$OBJ_DIR/$base.o")
 done
 
-echo "[4/6] Linking main app arm64 binary..."
+echo "[5/7] Linking main app arm64 binary (SDK 26.0 Liquid Glass flag)..."
 clang \
   -target "$TARGET" \
   -isysroot "$SDK" \
   -fuse-ld=lld \
+  -Wl,-platform_version,ios,16.2,26.0 \
   -L"$SDK/usr/lib/swift" \
   -F"$SDK/System/Library/Frameworks" \
   -Wl,-rpath,/usr/lib/swift \
@@ -107,7 +123,7 @@ clang \
   "${OBJ_LIST[@]}" \
   -o "$APP_DIR/VoiceClicker"
 
-echo "[5/6] Cross-compiling & linking VoiceClickerWidget.appex (Dynamic Island)..."
+echo "[6/7] Cross-compiling & linking VoiceClickerWidget.appex (-e _NSExtensionMain -u _main)..."
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
@@ -117,10 +133,10 @@ echo "[5/6] Cross-compiling & linking VoiceClickerWidget.appex (Dynamic Island).
   -module-cache-path "$MOD_CACHE" \
   -parse-as-library \
   -application-extension \
+  -I "$OBJ_DIR" \
   -module-name VoiceClickerWidget \
   -O \
   -emit-object -o "$OBJ_DIR/VCWidgetSwift.o" \
-  "$ROOT_DIR/shared/VCLiveActivityAttributes.swift" \
   "$ROOT_DIR/widget/VoiceClickerWidget.swift"
 
 clang \
@@ -128,6 +144,9 @@ clang \
   -isysroot "$SDK" \
   -fuse-ld=lld \
   -fapplication-extension \
+  -Wl,-platform_version,ios,16.2,26.0 \
+  -Wl,-e,_NSExtensionMain \
+  -Wl,-u,_main \
   -L"$SDK/usr/lib/swift" \
   -F"$SDK/System/Library/Frameworks" \
   -Wl,-rpath,/usr/lib/swift \
@@ -138,10 +157,11 @@ clang \
   -framework ActivityKit \
   -framework Foundation \
   -framework UIKit \
+  "$OBJ_DIR/VCShared.o" \
   "$OBJ_DIR/VCWidgetSwift.o" \
   -o "$EXT_DIR/VoiceClickerWidget"
 
-echo "[6/6] Generating icons, copying Info.plists, ad-hoc signing & packaging IPA..."
+echo "[7/7] Generating icons, copying Info.plists, ad-hoc signing & packaging IPA..."
 python3 "$ROOT_DIR/scripts/generate_icons.py" "$APP_DIR"
 cp "$ROOT_DIR/Info.plist" "$APP_DIR/Info.plist"
 cp "$ROOT_DIR/widget/Info.plist" "$EXT_DIR/Info.plist"

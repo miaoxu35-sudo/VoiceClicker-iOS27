@@ -1,12 +1,13 @@
 //
 //  VCLiveActivityManager.swift
-//  VoiceClicker v1.5.0
+//  VoiceClicker v1.5.1
 //
 //  Objective-C bridge managing iOS 16.2+ / iOS 27 Dynamic Island Live Activities.
 //
 
 import ActivityKit
 import Foundation
+import VCShared
 
 @objc(VCLiveActivityManager)
 @objcMembers
@@ -27,9 +28,15 @@ public final class VCLiveActivityManager: NSObject {
         super.init()
     }
 
+    public var isExtensionInstalled: Bool {
+        guard let plugInsURL = Bundle.main.builtInPlugInsURL else { return false }
+        let extURL = plugInsURL.appendingPathComponent("VoiceClickerWidget.appex")
+        return FileManager.default.fileExists(atPath: extURL.path)
+    }
+
     public var isSupported: Bool {
         if #available(iOS 16.2, *) {
-            return ActivityAuthorizationInfo().areActivitiesEnabled
+            return isExtensionInstalled && ActivityAuthorizationInfo().areActivitiesEnabled
         }
         return false
     }
@@ -58,9 +65,14 @@ public final class VCLiveActivityManager: NSObject {
             return
         }
 
+        guard isExtensionInstalled else {
+            completion?(false, "检测到安装包内的灵动岛扩展（VoiceClickerWidget.appex）在签名安装时被移除了。\n请确认安装的是 VoiceClicker-DynamicIsland.ipa，并在自签工具里关闭「移除扩展 / Remove Plugins」（或改用 SideStore / AltStore / 证书签名安装）。")
+            return
+        }
+
         let auth = ActivityAuthorizationInfo()
         guard auth.areActivitiesEnabled else {
-            completion?(false, "请在「设置 → 灵动声控 → 实时活动」中打开实时活动权限。")
+            completion?(false, "请在「设置 → 灵动声控 → 实时活动」中开启实时活动权限后重试。")
             return
         }
 
@@ -115,7 +127,7 @@ public final class VCLiveActivityManager: NSObject {
                 completion?(true, nil)
             }
         } catch {
-            let msg = "无法启动灵动岛：\(error.localizedDescription)\n（提示：若使用 Sideloadly 免费自签且跳过了扩展，建议改用 SideStore / AltStore 或证书签名安装。）"
+            let msg = "无法启动灵动岛：\(error.localizedDescription)\n（诊断：扩展存在=\(isExtensionInstalled ? "是" : "否")，权限开启=\(auth.areActivitiesEnabled ? "是" : "否")）"
             DispatchQueue.main.async {
                 self.onActivityStateChanged?(false)
                 completion?(false, msg)

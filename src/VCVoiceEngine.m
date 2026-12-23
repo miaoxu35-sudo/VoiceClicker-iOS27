@@ -275,22 +275,22 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
     BOOL isForeground = ([UIApplication sharedApplication].applicationState == UIApplicationStateActive);
 
     if (shouldTurnOffVC) {
-        if (isForeground && finishedPreset.disableShortcutName.length > 0) {
-            // Foreground stop: directly run Apple Shortcut "关闭语音控制"
-            [self stopKeepAliveAudio];
-            [self publishSnapshotWithNote:note ?: @"已停止并自动关闭语音控制"];
-            [self runAppleShortcutNamed:finishedPreset.disableShortcutName];
-            return;
-        } else if ([finishedPreset hasValidStopVoiceClip]) {
-            // Background stop (inside game): play user's recorded "关闭语音控制" clip, then stop keep-alive
+        if ([finishedPreset hasValidStopVoiceClip]) {
+            // Prefer recorded "关闭语音控制" clip (works in both foreground & background with ZERO jump to Shortcuts!)
             [self playClipAtURL:[finishedPreset stopVoiceClipURL] volume:finishedPreset.playbackVolume];
             NSTimeInterval tail = MAX(1.8, finishedPreset.stopVoiceClipDuration + 0.6);
-            [self publishSnapshotWithNote:note ?: @"已结束，正在播报关闭语音控制录音"];
+            [self publishSnapshotWithNote:note ?: @"已停止，正在播报「关闭语音控制」录音（不跳快捷指令）"];
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(tail * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 if (self.state == VCEngineStateIdle) {
                     [self stopKeepAliveAudio];
                 }
             });
+            return;
+        } else if (isForeground && finishedPreset.disableShortcutName.length > 0) {
+            // Fallback when stop clip is not yet recorded: run Apple Shortcut "关闭语音控制"
+            [self stopKeepAliveAudio];
+            [self publishSnapshotWithNote:note ?: @"已停止并调用快捷指令关闭语音控制"];
+            [self runAppleShortcutNamed:finishedPreset.disableShortcutName];
             return;
         }
     }

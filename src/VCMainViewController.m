@@ -18,7 +18,7 @@
 #endif
 
 static NSString *const kStopClipRecordingSentinel = @"__STOP_VOICE_CONTROL_CLIP__";
-static NSString *const kEnableVoiceControlShortcutURL  = @"https://www.icloud.com/shortcuts/f963c16d0cb049b8a3965a526d43ba5f";
+static NSString *const kEnableVoiceControlShortcutURL  = @"https://www.icloud.com/shortcuts/941cfd995cbf41c1bda3d0bfb773710e";
 static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.com/shortcuts/ad465a6d3f284de7875fc8ddb1ee29a9";
 
 @interface VCMainViewController ()
@@ -514,9 +514,9 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
                                                         action:@selector(autoEnableSwitchChanged:)]];
 
     NSString *offSub = [preset hasValidStopVoiceClip]
-        ? [NSString stringWithFormat:@"前台调用「%@」· 后台定时结束播报关闭录音 (%.1fs)",
-           preset.disableShortcutName, preset.stopVoiceClipDuration]
-        : [NSString stringWithFormat:@"前台调用「%@」· 请在「口令录音」录一句「关闭语音控制」供后台自动关",
+        ? [NSString stringWithFormat:@"优先播报关闭录音 (%.1fs) 直接关闭 · 不跳转快捷指令",
+           MAX(0.3, preset.stopVoiceClipDuration)]
+        : [NSString stringWithFormat:@"未录关闭音时调用「%@」· 去「口令录音」录制即可免跳转关闭",
            preset.disableShortcutName];
     [autoStack addArrangedSubview:[self makeSwitchRowWithTitle:@"停止时自动关闭语音控制"
                                                       subtitle:offSub
@@ -1239,7 +1239,7 @@ static NSString *const kDisableVoiceControlShortcutURL = @"https://www.icloud.co
 - (void)installEnableShortcutTapped {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    p.enableShortcutName = @" 开启语音控制";
+    p.enableShortcutName = @"开启语音控制";
     [[VCRoutineStore sharedStore] save];
     NSURL *url = [NSURL URLWithString:kEnableVoiceControlShortcutURL];
     if (url) {

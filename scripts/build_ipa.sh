@@ -64,6 +64,7 @@ echo "[2/4] Linking ${APP_NAME}..."
     -target "${TARGET_TRIPLE}" \
     -isysroot "${SDK_PATH}" \
     -fuse-ld=lld \
+    -Wl,-platform_version,ios,16.2,26.0 \
     -ObjC \
     -framework Foundation \
     -framework UIKit \

@@ -96,7 +96,7 @@ static inline double VCClamp(double v, double lo, double hi) {
         _maxMinutes = 0;
         _autoEnableVoiceControlOnStart = YES;
         _autoDisableVoiceControlOnStop = YES;
-        _enableShortcutName = @" 开启语音控制";
+        _enableShortcutName = @"开启语音控制";
         _disableShortcutName = @"关闭语音控制";
         _stopVoiceClipDuration = 0.0;
         _steps = [NSMutableArray array];
@@ -159,7 +159,12 @@ static inline double VCClamp(double v, double lo, double hi) {
     p.autoEnableVoiceControlOnStart = dict[@"autoEnableVoiceControlOnStart"] ? [dict[@"autoEnableVoiceControlOnStart"] boolValue] : YES;
     p.autoDisableVoiceControlOnStop = dict[@"autoDisableVoiceControlOnStop"] ? [dict[@"autoDisableVoiceControlOnStop"] boolValue] : YES;
     if ([dict[@"enableShortcutName"] isKindOfClass:[NSString class]] && [dict[@"enableShortcutName"] length] > 0) {
-        p.enableShortcutName = dict[@"enableShortcutName"];
+        NSString *en = dict[@"enableShortcutName"];
+        // Auto-migrate v1.2~1.5 legacy leading-space shortcut name
+        if ([en isEqualToString:@" 开启语音控制"]) {
+            en = @"开启语音控制";
+        }
+        p.enableShortcutName = en;
     }
     if ([dict[@"disableShortcutName"] isKindOfClass:[NSString class]] && [dict[@"disableShortcutName"] length] > 0) {
         p.disableShortcutName = dict[@"disableShortcutName"];
