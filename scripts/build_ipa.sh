@@ -45,7 +45,6 @@ SOURCES=(
     "src/VCGlassKit.m"
     "src/VCModels.m"
     "src/VCVoiceEngine.m"
-    "src/VCPiPHUDController.m"
     "src/VCOnboardingViewController.m"
     "src/VCMainViewController.m"
     "src/main.m"
@@ -70,11 +69,8 @@ echo "[2/4] Linking ${APP_NAME}..."
     -framework Foundation \
     -framework UIKit \
     -framework AVFoundation \
-    -framework AVKit \
     -framework CoreGraphics \
     -framework QuartzCore \
-    -framework CoreMedia \
-    -framework CoreVideo \
     "${OBJS[@]}" \
     -o "${APP_DIR}/${APP_NAME}"
 

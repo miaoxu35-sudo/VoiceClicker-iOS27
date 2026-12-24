@@ -120,32 +120,14 @@ struct VCLiveActivityWidget: Widget {
                 Image(systemName: statusSymbol(for: context.state))
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(accentColor(for: context.state))
-                    .padding(.leading, 2)
+                    .frame(minWidth: 20, maxWidth: 26, minHeight: 20, maxHeight: 26)
             } compactTrailing: {
-                if context.state.isPaused {
-                    Text("暂停")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.vcAmber)
-                } else if context.state.isIdle {
-                    Text("待机")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.vcSkyBlue)
-                } else if context.state.isCountdown, let fireDate = context.state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
-                    Text(timerInterval: Date()...fireDate, countsDown: true)
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.vcSkyBlue)
-                        .frame(maxWidth: 44, alignment: .trailing)
-                } else {
-                    Text(context.state.cycleBadgeText)
-                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(Color.vcSkyBlue)
-                }
+                VCCompactTrailingView(state: context.state)
             } minimal: {
                 Image(systemName: statusSymbol(for: context.state))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(accentColor(for: context.state))
+                    .frame(minWidth: 20, maxWidth: 26, minHeight: 20, maxHeight: 26)
             }
             .keylineTint(Color.vcAppleBlue)
         }
@@ -268,6 +250,78 @@ private struct VCLockScreenBannerView: View {
             }
         }
         .padding(14)
+    }
+}
+
+private struct VCCompactTrailingView: View {
+    let state: VCLiveActivityAttributes.ContentState
+
+    var body: some View {
+        if #available(iOS 27.0, *) {
+            VCLandscapeAdaptiveCompactTrailingView(state: state)
+        } else {
+            VCStandardCompactTrailingContent(state: state)
+        }
+    }
+}
+
+@available(iOS 27.0, *)
+private struct VCLandscapeAdaptiveCompactTrailingView: View {
+    @Environment(\.isDynamicIslandLimitedInWidth) private var isLimitedInWidth
+    let state: VCLiveActivityAttributes.ContentState
+
+    var body: some View {
+        if isLimitedInWidth {
+            // iOS 27 Landscape Dynamic Island: fit cleanly inside a 28pt circle without clipping
+            Group {
+                if state.isPaused {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.vcAmber)
+                } else if state.isIdle {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Color.vcSkyBlue)
+                } else {
+                    Text("\(state.completedCycles)")
+                        .font(.system(size: 12, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .foregroundStyle(Color.vcSkyBlue)
+                }
+            }
+            .frame(minWidth: 20, maxWidth: 26, minHeight: 20, maxHeight: 26)
+        } else {
+            VCStandardCompactTrailingContent(state: state)
+        }
+    }
+}
+
+private struct VCStandardCompactTrailingContent: View {
+    let state: VCLiveActivityAttributes.ContentState
+
+    var body: some View {
+        if state.isPaused {
+            Text("暂停")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.vcAmber)
+        } else if state.isIdle {
+            Text("待机")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Color.vcSkyBlue)
+        } else if state.isCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
+            Text(timerInterval: Date()...fireDate, countsDown: true)
+                .font(.system(size: 12, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.vcSkyBlue)
+                .frame(maxWidth: 44, alignment: .trailing)
+        } else {
+            Text(state.cycleBadgeText)
+                .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.vcSkyBlue)
+        }
     }
 }
 

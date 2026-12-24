@@ -7,7 +7,6 @@
 #import "VCGlassKit.h"
 #import "VCModels.h"
 #import "VCVoiceEngine.h"
-#import "VCPiPHUDController.h"
 #import "VCOnboardingViewController.h"
 #import <QuartzCore/QuartzCore.h>
 
@@ -28,13 +27,13 @@
 @property (nonatomic, strong) UILabel *navTitleLabel;
 @property (nonatomic, strong) VCGlassButton *presetPickerBtn;
 
-@property (nonatomic, strong) VCPiPHUDController *pipHUD;
-
 @property (nonatomic, weak, nullable) VCGlassButton *primaryRunBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *stopBtn;
 @property (nonatomic, weak, nullable) VCGlassButton *islandToggleBtn;
-@property (nonatomic, weak, nullable) VCGlassButton *pipToggleBtn;
+@property (nonatomic, weak, nullable) UIImageView *heroIconView;
+@property (nonatomic, weak, nullable) UILabel *heroTitleLabel;
 @property (nonatomic, weak, nullable) UILabel *liveStatusLabel;
+@property (nonatomic, weak, nullable) UILabel *heroPillLabel;
 @property (nonatomic, weak, nullable) UILabel *liveCycleValueLabel;
 @property (nonatomic, weak, nullable) UILabel *liveElapsedValueLabel;
 @property (nonatomic, weak, nullable) UILabel *jitterCaptionLabel;
@@ -61,8 +60,6 @@
     self.auroraView = [[VCAuroraBackgroundView alloc] initWithFrame:self.view.bounds];
     self.auroraView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self.view addSubview:self.auroraView];
-
-    self.pipHUD = [[VCPiPHUDController alloc] init];
 
     // Minimal Header
     UIView *header = [[UIView alloc] init];
@@ -150,8 +147,6 @@
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    [self.pipHUD prepareIfNeeded];
-    [self.pipHUD renderSnapshot:[VCVoiceEngine sharedEngine].latestSnapshot];
 
     VCRoutineStore *store = [VCRoutineStore sharedStore];
     if (!self.didPromptOnboarding && (!store.hasCompletedOnboarding || ![store.activePreset hasAnyRecordedStep])) {
@@ -194,32 +189,7 @@
 
     [VCVoiceEngine sharedEngine].onSnapshotUpdated = ^(VCEngineSnapshot *snap) {
         [weakSelf applyLiveSnapshot:snap];
-        [weakSelf.pipHUD renderSnapshot:snap];
         [weakSelf syncDynamicIslandWithSnapshot:snap];
-    };
-
-    self.pipHUD.onPiPStateChanged = ^(BOOL active) {
-        [weakSelf.pipToggleBtn updateTitle:(active ? @"关画中画" : @"画中画")
-                                symbolName:(active ? @"pip.exit" : @"pip.enter")
-                                 tintColor:active
-                                    ? [VCGlassKit primaryBlue]
-                                    : [UIColor colorWithRed:0.92 green:0.96 blue:1.00 alpha:0.88]
-                           foregroundColor:active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
-    };
-
-    self.pipHUD.onUserToggledPlayPauseFromPiP = ^(BOOL shouldPlay) {
-        VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
-        if (shouldPlay) {
-            if (eng.state == VCEngineStatePaused) {
-                [eng resume];
-            } else if (eng.state == VCEngineStateIdle) {
-                [eng startWithPreset:[VCRoutineStore sharedStore].activePreset errorReason:nil];
-            }
-        } else {
-            if (eng.state == VCEngineStateRunning || eng.state == VCEngineStateCountdown) {
-                [eng pause];
-            }
-        }
     };
 
 #if VC_HAS_DYNAMIC_ISLAND
@@ -416,39 +386,66 @@
 #pragma mark - Tab 0: Simplified Dashboard
 
 - (void)buildDashboardTabForPreset:(VCRoutinePreset *)preset {
-    // Card 1: Live HUD + Primary Controls
+    // Card 1: Clean Dynamic Island-only Live Status & Primary Controls
     UIStackView *heroStack = nil;
     UIView *heroCard = [self makeGlassCardWithStack:&heroStack tint:nil];
 
-    UIView *pipWrap = [[UIView alloc] init];
-    pipWrap.layer.cornerRadius = 18.0;
-    pipWrap.layer.cornerCurve = kCACornerCurveContinuous;
-    pipWrap.layer.borderWidth = 1.0;
-    pipWrap.layer.borderColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.16].CGColor;
-    pipWrap.clipsToBounds = YES;
-    pipWrap.translatesAutoresizingMaskIntoConstraints = NO;
+    // Native Liquid Glass Status Header Row (replaces old PiP video box)
+    UIView *iconWrap = [[UIView alloc] init];
+    iconWrap.backgroundColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.13];
+    iconWrap.layer.cornerRadius = 14.0;
+    iconWrap.layer.cornerCurve = kCACornerCurveContinuous;
+    iconWrap.translatesAutoresizingMaskIntoConstraints = NO;
 
-    UIView *preview = self.pipHUD.previewContainerView;
-    [preview removeFromSuperview];
-    preview.translatesAutoresizingMaskIntoConstraints = NO;
-    [pipWrap addSubview:preview];
+    UIImageSymbolConfiguration *iconCfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightBold];
+    UIImageView *heroIcon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"waveform.circle.fill" withConfiguration:iconCfg]];
+    heroIcon.tintColor = [VCGlassKit primaryBlue];
+    heroIcon.contentMode = UIViewContentModeScaleAspectFit;
+    heroIcon.translatesAutoresizingMaskIntoConstraints = NO;
+    [iconWrap addSubview:heroIcon];
+    self.heroIconView = heroIcon;
 
     [NSLayoutConstraint activateConstraints:@[
-        [pipWrap.heightAnchor constraintEqualToConstant:114],
-        [preview.topAnchor constraintEqualToAnchor:pipWrap.topAnchor],
-        [preview.bottomAnchor constraintEqualToAnchor:pipWrap.bottomAnchor],
-        [preview.leadingAnchor constraintEqualToAnchor:pipWrap.leadingAnchor],
-        [preview.trailingAnchor constraintEqualToAnchor:pipWrap.trailingAnchor],
+        [iconWrap.widthAnchor constraintEqualToConstant:42],
+        [iconWrap.heightAnchor constraintEqualToConstant:42],
+        [heroIcon.centerXAnchor constraintEqualToAnchor:iconWrap.centerXAnchor],
+        [heroIcon.centerYAnchor constraintEqualToAnchor:iconWrap.centerYAnchor],
     ]];
-    [heroStack addArrangedSubview:pipWrap];
+
+    UILabel *heroTitle = [[UILabel alloc] init];
+    heroTitle.font = [UIFont systemFontOfSize:18 weight:UIFontWeightBold];
+    heroTitle.textColor = [VCGlassKit deepNavyText];
+    heroTitle.text = @"灵动岛待机中";
+    self.heroTitleLabel = heroTitle;
 
     UILabel *statusLbl = [[UILabel alloc] init];
-    statusLbl.font = [UIFont systemFontOfSize:13 weight:UIFontWeightMedium];
+    statusLbl.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightMedium];
     statusLbl.textColor = [VCGlassKit secondarySlateText];
-    statusLbl.textAlignment = NSTextAlignmentCenter;
-    statusLbl.text = @"待机中";
+    statusLbl.text = @"长按顶部灵动岛可后台直接暂停或停止";
     self.liveStatusLabel = statusLbl;
-    [heroStack addArrangedSubview:statusLbl];
+
+    UIStackView *titleStack = [[UIStackView alloc] initWithArrangedSubviews:@[heroTitle, statusLbl]];
+    titleStack.axis = UILayoutConstraintAxisVertical;
+    titleStack.spacing = 2.0;
+
+    UILabel *pillLbl = [[UILabel alloc] init];
+    pillLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightBold];
+    pillLbl.textColor = [VCGlassKit primaryBlue];
+    pillLbl.backgroundColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.11];
+    pillLbl.textAlignment = NSTextAlignmentCenter;
+    pillLbl.text = @"  待机  ";
+    pillLbl.layer.cornerRadius = 11.0;
+    pillLbl.layer.masksToBounds = YES;
+    [pillLbl setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [pillLbl setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    [pillLbl.heightAnchor constraintEqualToConstant:24].active = YES;
+    self.heroPillLabel = pillLbl;
+
+    UIStackView *hdrRow = [[UIStackView alloc] initWithArrangedSubviews:@[iconWrap, titleStack, pillLbl]];
+    hdrRow.axis = UILayoutConstraintAxisHorizontal;
+    hdrRow.alignment = UIStackViewAlignmentCenter;
+    hdrRow.spacing = 12.0;
+    [heroStack addArrangedSubview:hdrRow];
 
     UIStackView *btnRow = [[UIStackView alloc] init];
     btnRow.axis = UILayoutConstraintAxisHorizontal;
@@ -476,13 +473,8 @@
     [btnRow addArrangedSubview:stopBtn];
     [heroStack addArrangedSubview:btnRow];
 
-    UIStackView *hudRow = [[UIStackView alloc] init];
-    hudRow.axis = UILayoutConstraintAxisHorizontal;
-    hudRow.spacing = 10.0;
-    hudRow.distribution = UIStackViewDistributionFillEqually;
-
     BOOL islandOn = [self isDynamicIslandActive];
-    VCGlassButton *islandBtn = [[VCGlassButton alloc] initWithTitle:(islandOn ? @"灵动岛已开" : @"开启灵动岛")
+    VCGlassButton *islandBtn = [[VCGlassButton alloc] initWithTitle:(islandOn ? @"灵动岛已开启（点击关闭）" : @"开启灵动岛")
                                                          symbolName:@"rectangle.topthird.inset.filled"
                                                           tintColor:islandOn
                                                                 ? [VCGlassKit primaryBlue]
@@ -492,21 +484,7 @@
     [islandBtn addTarget:self action:@selector(tapToggleDynamicIsland) forControlEvents:UIControlEventTouchUpInside];
     [islandBtn.heightAnchor constraintEqualToConstant:44].active = YES;
     self.islandToggleBtn = islandBtn;
-
-    VCGlassButton *pipBtn = [[VCGlassButton alloc] initWithTitle:(self.pipHUD.isPiPActive ? @"关画中画" : @"画中画")
-                                                      symbolName:(self.pipHUD.isPiPActive ? @"pip.exit" : @"pip.enter")
-                                                       tintColor:self.pipHUD.isPiPActive
-                                                            ? [VCGlassKit primaryBlue]
-                                                            : [UIColor colorWithRed:0.92 green:0.96 blue:1.00 alpha:0.88]
-                                                 foregroundColor:self.pipHUD.isPiPActive ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
-    pipBtn.titleLabel.font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    [pipBtn addTarget:self action:@selector(tapTogglePiP) forControlEvents:UIControlEventTouchUpInside];
-    [pipBtn.heightAnchor constraintEqualToConstant:44].active = YES;
-    self.pipToggleBtn = pipBtn;
-
-    [hudRow addArrangedSubview:islandBtn];
-    [hudRow addArrangedSubview:pipBtn];
-    [heroStack addArrangedSubview:hudRow];
+    [heroStack addArrangedSubview:islandBtn];
 
     UIStackView *statsRow = [[UIStackView alloc] init];
     statsRow.axis = UILayoutConstraintAxisHorizontal;
@@ -864,7 +842,7 @@
 }
 
 - (void)refreshDynamicIslandButtonWithActive:(BOOL)active {
-    [self.islandToggleBtn updateTitle:(active ? @"灵动岛已开" : @"开启灵动岛")
+    [self.islandToggleBtn updateTitle:(active ? @"灵动岛已开启（点击关闭）" : @"开启灵动岛")
                            symbolName:@"rectangle.topthird.inset.filled"
                             tintColor:active
                                 ? [VCGlassKit primaryBlue]
@@ -915,35 +893,60 @@
 - (void)applyLiveSnapshot:(VCEngineSnapshot *)snap {
     BOOL active = (snap.state == VCEngineStateRunning || snap.state == VCEngineStateCountdown);
     [self.auroraView setActiveAccent:active];
+    UIImageSymbolConfiguration *iconCfg = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightBold];
 
     if (snap.state == VCEngineStateRunning) {
         [self.primaryRunBtn updateTitle:@"暂停"
                              symbolName:@"pause.fill"
                               tintColor:[UIColor colorWithRed:0.15 green:0.65 blue:1.00 alpha:1.0]
                         foregroundColor:[UIColor whiteColor]];
-        self.liveStatusLabel.text = [NSString stringWithFormat:@"运行中 · %@ %.1fs", snap.currentPhrase, snap.countdownRemaining];
+        self.heroIconView.image = [UIImage systemImageNamed:@"waveform.circle.fill" withConfiguration:iconCfg];
+        self.heroIconView.tintColor = [VCGlassKit primaryBlue];
+        self.heroTitleLabel.text = snap.currentPhrase.length > 0 ? snap.currentPhrase : @"正在连点";
+        self.liveStatusLabel.text = [NSString stringWithFormat:@"下次触发 %.1fs · 灵动岛已同步", snap.countdownRemaining];
         self.liveStatusLabel.textColor = [VCGlassKit primaryBlue];
+        self.heroPillLabel.text = @"  运行中  ";
+        self.heroPillLabel.textColor = [UIColor whiteColor];
+        self.heroPillLabel.backgroundColor = [VCGlassKit primaryBlue];
     } else if (snap.state == VCEngineStateCountdown) {
         [self.primaryRunBtn updateTitle:@"暂停"
                              symbolName:@"pause.fill"
                               tintColor:[UIColor colorWithRed:0.15 green:0.65 blue:1.00 alpha:1.0]
                         foregroundColor:[UIColor whiteColor]];
-        self.liveStatusLabel.text = [NSString stringWithFormat:@"%.1fs 后开始 · 请切入游戏", snap.countdownRemaining];
+        self.heroIconView.image = [UIImage systemImageNamed:@"timer" withConfiguration:iconCfg];
+        self.heroIconView.tintColor = [VCGlassKit primaryBlue];
+        self.heroTitleLabel.text = [NSString stringWithFormat:@"%.1fs 后开始", snap.countdownRemaining];
+        self.liveStatusLabel.text = @"请切入游戏或目标 App";
         self.liveStatusLabel.textColor = [VCGlassKit primaryBlue];
+        self.heroPillLabel.text = @"  倒计时  ";
+        self.heroPillLabel.textColor = [UIColor whiteColor];
+        self.heroPillLabel.backgroundColor = [VCGlassKit primaryBlue];
     } else if (snap.state == VCEngineStatePaused) {
         [self.primaryRunBtn updateTitle:@"继续"
                              symbolName:@"play.fill"
                               tintColor:[VCGlassKit primaryBlue]
                         foregroundColor:[UIColor whiteColor]];
-        self.liveStatusLabel.text = @"已暂停";
+        self.heroIconView.image = [UIImage systemImageNamed:@"pause.circle.fill" withConfiguration:iconCfg];
+        self.heroIconView.tintColor = [UIColor colorWithRed:0.92 green:0.56 blue:0.04 alpha:1.0];
+        self.heroTitleLabel.text = @"挂机已暂停";
+        self.liveStatusLabel.text = @"长按灵动岛点「继续」可随时恢复";
         self.liveStatusLabel.textColor = [VCGlassKit secondarySlateText];
+        self.heroPillLabel.text = @"  已暂停  ";
+        self.heroPillLabel.textColor = [UIColor colorWithRed:0.86 green:0.48 blue:0.00 alpha:1.0];
+        self.heroPillLabel.backgroundColor = [UIColor colorWithRed:1.00 green:0.62 blue:0.04 alpha:0.16];
     } else {
         [self.primaryRunBtn updateTitle:@"开始挂机"
                              symbolName:@"play.fill"
                               tintColor:[VCGlassKit primaryBlue]
                         foregroundColor:[UIColor whiteColor]];
-        self.liveStatusLabel.text = @"待机中";
+        self.heroIconView.image = [UIImage systemImageNamed:@"waveform.circle.fill" withConfiguration:iconCfg];
+        self.heroIconView.tintColor = [VCGlassKit primaryBlue];
+        self.heroTitleLabel.text = @"灵动岛待机中";
+        self.liveStatusLabel.text = @"长按顶部灵动岛可后台直接暂停或停止";
         self.liveStatusLabel.textColor = [VCGlassKit secondarySlateText];
+        self.heroPillLabel.text = @"  待机  ";
+        self.heroPillLabel.textColor = [VCGlassKit primaryBlue];
+        self.heroPillLabel.backgroundColor = [[VCGlassKit primaryBlue] colorWithAlphaComponent:0.11];
     }
 
     self.liveCycleValueLabel.text = snap.maxCycles > 0
@@ -970,7 +973,6 @@
             [self presentOnboardingAtStep:startStep];
             return;
         }
-        [self.pipHUD prepareIfNeeded];
         NSString *err = nil;
         if (![eng startWithPreset:store.activePreset errorReason:&err]) {
             [self showAlertTitle:@"无法开始" message:err ?: @"请先录制口令"];
@@ -996,14 +998,6 @@
 #else
     [self showAlertTitle:@"无扩展轻量版" message:@"请安装 VoiceClicker-DynamicIsland.ipa。"];
 #endif
-}
-
-- (void)tapTogglePiP {
-    [VCGlassKit hapticImpact:UIImpactFeedbackStyleMedium];
-    BOOL ok = [self.pipHUD togglePictureInPicture];
-    if (!ok) {
-        [self showAlertTitle:@"无法开启画中画" message:@"请在系统设置中开启画中画权限后重试。"];
-    }
 }
 
 - (void)handleDeepLinkURL:(NSURL *)url {

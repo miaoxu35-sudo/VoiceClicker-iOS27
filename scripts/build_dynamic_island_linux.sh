@@ -97,7 +97,6 @@ OBJC_FILES=(
   "$ROOT_DIR/src/VCGlassKit.m"
   "$ROOT_DIR/src/VCModels.m"
   "$ROOT_DIR/src/VCVoiceEngine.m"
-  "$ROOT_DIR/src/VCPiPHUDController.m"
   "$ROOT_DIR/src/VCOnboardingViewController.m"
   "$ROOT_DIR/src/VCMainViewController.m"
   "$ROOT_DIR/src/main.m"
@@ -120,12 +119,12 @@ for f in "${OBJC_FILES[@]}"; do
   OBJ_LIST+=("$OBJ_DIR/$base.o")
 done
 
-echo "[5/7] Linking main app arm64 binary (SDK 26.5)..."
+echo "[5/7] Linking main app arm64 binary (SDK 27.3)..."
 clang \
   -target "$TARGET" \
   -isysroot "$SDK" \
   -fuse-ld=lld \
-  -Wl,-platform_version,ios,17.0,26.5 \
+  -Wl,-platform_version,ios,17.0,27.3 \
   -L"$SDK/usr/lib/swift" \
   -F"$SDK/System/Library/Frameworks" \
   -Wl,-rpath,/usr/lib/swift \
@@ -133,9 +132,6 @@ clang \
   -framework UIKit \
   -framework Foundation \
   -framework AVFoundation \
-  -framework AVKit \
-  -framework CoreMedia \
-  -framework CoreVideo \
   -framework CoreGraphics \
   -framework QuartzCore \
   -framework ActivityKit \
@@ -166,7 +162,7 @@ clang \
   -isysroot "$SDK" \
   -fuse-ld=lld \
   -fapplication-extension \
-  -Wl,-platform_version,ios,17.0,26.5 \
+  -Wl,-platform_version,ios,17.0,27.3 \
   -Wl,-e,_NSExtensionMain \
   -Wl,-u,_main \
   -L"$SDK/usr/lib/swift" \
