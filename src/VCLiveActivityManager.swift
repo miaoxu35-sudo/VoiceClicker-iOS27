@@ -19,6 +19,7 @@ import VCShared
 public final class VCLiveActivityManager: NSObject {
     public static let shared = VCLiveActivityManager()
 
+    public var onStartRequested: (() -> Void)?
     public var onTogglePauseResume: (() -> Void)?
     public var onStopRequested: (() -> Void)?
     public var onActivityStateChanged: ((Bool) -> Void)?
@@ -37,10 +38,14 @@ public final class VCLiveActivityManager: NSObject {
     private override init() {
         super.init()
         // Keep shared LiveActivityIntent types referenced so the linker never strips them
+        _ = VCStartClickerIntent.self
         _ = VCTogglePauseResumeIntent.self
         _ = VCStopClickerIntent.self
 
         let wireBridge: @MainActor () -> Void = { [weak self] in
+            VCLiveActivityActionBridge.onStart = { [weak self] in
+                self?.onStartRequested?()
+            }
             VCLiveActivityActionBridge.onTogglePauseResume = { [weak self] in
                 self?.onTogglePauseResume?()
             }

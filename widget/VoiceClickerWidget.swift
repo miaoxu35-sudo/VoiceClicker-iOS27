@@ -80,19 +80,35 @@ struct VCLiveActivityWidget: Widget {
                         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
                         HStack(spacing: 10) {
-                            Button(intent: VCTogglePauseResumeIntent()) {
-                                HStack(spacing: 5) {
-                                    Image(systemName: context.state.isActiveOrCountdown ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 12, weight: .bold))
-                                    Text(primaryButtonTitle(for: context.state))
-                                        .font(.system(size: 13, weight: .bold))
+                            if context.state.isIdle {
+                                Button(intent: VCStartClickerIntent()) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "play.fill")
+                                            .font(.system(size: 12, weight: .bold))
+                                        Text("开始")
+                                            .font(.system(size: 13, weight: .bold))
+                                    }
+                                    .foregroundStyle(Color.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.vcAppleBlue, in: Capsule())
                                 }
-                                .foregroundStyle(Color.white)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(Color.vcAppleBlue, in: Capsule())
+                                .buttonStyle(.plain)
+                            } else {
+                                Button(intent: VCTogglePauseResumeIntent()) {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: context.state.isActiveOrCountdown ? "pause.fill" : "play.fill")
+                                            .font(.system(size: 12, weight: .bold))
+                                        Text(primaryButtonTitle(for: context.state))
+                                            .font(.system(size: 13, weight: .bold))
+                                    }
+                                    .foregroundStyle(Color.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.vcAppleBlue, in: Capsule())
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
 
                             Button(intent: VCStopClickerIntent()) {
                                 HStack(spacing: 5) {
@@ -243,19 +259,35 @@ private struct VCLockScreenBannerView: View {
             }
 
             HStack(spacing: 10) {
-                Button(intent: VCTogglePauseResumeIntent()) {
-                    HStack(spacing: 5) {
-                        Image(systemName: state.isActiveOrCountdown ? "pause.fill" : "play.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        Text(state.isActiveOrCountdown ? "暂停" : (state.isPaused ? "继续" : "开始"))
-                            .font(.system(size: 13, weight: .bold))
+                if state.isIdle {
+                    Button(intent: VCStartClickerIntent()) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text("开始")
+                                .font(.system(size: 13, weight: .bold))
+                        }
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.vcAppleBlue, in: Capsule())
                     }
-                    .foregroundStyle(Color.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.vcAppleBlue, in: Capsule())
+                    .buttonStyle(.plain)
+                } else {
+                    Button(intent: VCTogglePauseResumeIntent()) {
+                        HStack(spacing: 5) {
+                            Image(systemName: state.isActiveOrCountdown ? "pause.fill" : "play.fill")
+                                .font(.system(size: 12, weight: .bold))
+                            Text(state.isActiveOrCountdown ? "暂停" : "继续")
+                                .font(.system(size: 13, weight: .bold))
+                        }
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.vcAppleBlue, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
 
                 Button(intent: VCStopClickerIntent()) {
                     HStack(spacing: 5) {

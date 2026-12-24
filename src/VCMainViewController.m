@@ -194,15 +194,23 @@
 
 #if VC_HAS_DYNAMIC_ISLAND
     VCLiveActivityManager *island = [VCLiveActivityManager shared];
+    island.onStartRequested = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // VCStartClickerIntent brings app active briefly so startWithPreset: reliably runs "开启语音控制" Shortcut
+            VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
+            if (eng.state == VCEngineStateIdle) {
+                [weakSelf tapPrimaryRun];
+            }
+        });
+    };
     island.onTogglePauseResume = ^{
         dispatch_async(dispatch_get_main_queue(), ^{
+            // Pure background pause/resume inside Dynamic Island — NEVER touches Apple Shortcuts
             VCVoiceEngine *eng = [VCVoiceEngine sharedEngine];
             if (eng.state == VCEngineStateRunning || eng.state == VCEngineStateCountdown) {
                 [eng pause];
             } else if (eng.state == VCEngineStatePaused) {
                 [eng resume];
-            } else {
-                [eng startWithPreset:[VCRoutineStore sharedStore].activePreset errorReason:nil];
             }
         });
     };
