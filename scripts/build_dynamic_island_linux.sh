@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS26.5.sdk}"
+SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS18.6.sdk}"
 LDID="${LDID_BIN:-/tmp/ios-toolchain/ldid_linux_x86_64}"
 SWIFTC="${SWIFTC_BIN:-$(command -v swiftc || echo /usr/share/swift/usr/bin/swiftc)}"
 OUT_DIR_RAW="${1:-$ROOT_DIR/dist_island}"
@@ -25,17 +25,12 @@ SWIFT_REAL="$(readlink -f "$SWIFTC")"
 SWIFT_BASE_RES="$(cd "$(dirname "$SWIFT_REAL")/../lib/swift" && pwd)"
 SWIFT_RES_DIR="$OUT_DIR/swift-resource-dir"
 mkdir -p "$SWIFT_RES_DIR"
-echo "SWIFT_BASE_RES=$SWIFT_BASE_RES"
-ls -la "$SWIFT_BASE_RES" || true
 for item in clang shims _InternalSwiftScanDependencies host; do
   if [ -e "$SWIFT_BASE_RES/$item" ]; then
     ln -s "$SWIFT_BASE_RES/$item" "$SWIFT_RES_DIR/$item"
   fi
 done
 ln -s "$SDK/usr/lib/swift" "$SWIFT_RES_DIR/iphoneos"
-if [ -d "$SWIFT_BASE_RES/shims" ] && [ ! -e "$SDK/usr/lib/swift/shims" ]; then
-  ln -s "$SWIFT_BASE_RES/shims" "$SDK/usr/lib/swift/shims"
-fi
 if [ -d "/tmp/ios-toolchain/apinotes" ]; then
   ln -s "/tmp/ios-toolchain/apinotes" "$SWIFT_RES_DIR/apinotes"
   cp -f /tmp/ios-toolchain/apinotes/Dispatch.apinotes "$SDK/usr/include/dispatch/Dispatch.apinotes"
@@ -49,9 +44,6 @@ fi
 TARGET="arm64-apple-ios17.0"
 PROTO_FILE="$ROOT_DIR/scripts/appintents-protocols.json"
 SWIFT_EXTRA_FLAGS=()
-if [ -f "$SWIFT_RES_DIR/shims/module.modulemap" ]; then
-  SWIFT_EXTRA_FLAGS+=(-Xcc "-fmodule-map-file=$SWIFT_RES_DIR/shims/module.modulemap" -Xcc "-I$SWIFT_RES_DIR/shims")
-fi
 
 echo "[2/7] Cross-compiling shared VCShared module (ActivityAttributes + LiveActivityIntents + constvalues)..."
 "$SWIFTC" \
