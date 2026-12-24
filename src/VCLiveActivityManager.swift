@@ -29,7 +29,7 @@ public final class VCLiveActivityManager: NSObject {
         _ = VCTogglePauseResumeIntent.self
         _ = VCStopClickerIntent.self
 
-        Task { @MainActor in
+        Task { @MainActor [weak self] in
             VCLiveActivityActionBridge.onTogglePauseResume = { [weak self] in
                 self?.onTogglePauseResume?()
             }

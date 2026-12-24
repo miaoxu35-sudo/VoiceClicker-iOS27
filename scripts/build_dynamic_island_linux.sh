@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS18.6.sdk}"
+SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS26.5.sdk}"
 LDID="${LDID_BIN:-/tmp/ios-toolchain/ldid_linux_x86_64}"
 SWIFTC="${SWIFTC_BIN:-$(command -v swiftc || echo /usr/share/swift/usr/bin/swiftc)}"
 OUT_DIR_RAW="${1:-$ROOT_DIR/dist_island}"

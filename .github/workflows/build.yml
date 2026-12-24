@@ -13,22 +13,22 @@ permissions:
 
 jobs:
   build-dynamic-island:
-    name: Build Dynamic Island IPA (Ubuntu Swift + iOS 18.6 SDK)
+    name: Build Dynamic Island IPA (Ubuntu Swift + iOS 26.5 SDK)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Clang, LLD, iPhoneOS18.6.sdk, Procursus ldid & Darwin apinotes
+      - name: Install Clang, LLD, iPhoneOS26.5.sdk, Procursus ldid & Darwin apinotes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq clang lld zip unzip xz-utils
           mkdir -p /tmp/ios-toolchain/sdk /tmp/ios-toolchain/apinotes
-          gh release download iOS18.6-SDKs --repo xybp888/iOS-SDKs -p 'iPhoneOS18.6.sdk.zip' -D /tmp/ios-toolchain --clobber
-          unzip -q /tmp/ios-toolchain/iPhoneOS18.6.sdk.zip -d /tmp/ios-toolchain/sdk
+          gh release download iOS26.5-SDKs --repo xybp888/iOS-SDKs -p 'iPhoneOS26.5.sdk.zip' -D /tmp/ios-toolchain --clobber
+          unzip -q /tmp/ios-toolchain/iPhoneOS26.5.sdk.zip -d /tmp/ios-toolchain/sdk
           rm -rf /tmp/ios-toolchain/sdk/__MACOSX
           ls -la /tmp/ios-toolchain/sdk
           gh release download --repo ProcursusTeam/ldid -p 'ldid_linux_x86_64' -D /tmp/ios-toolchain --clobber
@@ -40,7 +40,7 @@ jobs:
       - name: Build VoiceClicker-DynamicIsland.ipa (with interactive LiveActivityIntent)
         run: |
           chmod +x scripts/build_dynamic_island_linux.sh scripts/generate_icons.py scripts/generate_appintents_metadata.py
-          SDK_DIR=$(find /tmp/ios-toolchain/sdk -maxdepth 2 -type d -name "iPhoneOS18*.sdk" ! -path '*/__MACOSX/*' | head -n1)
+          SDK_DIR=$(find /tmp/ios-toolchain/sdk -maxdepth 2 -type d -name "iPhoneOS26*.sdk" ! -path '*/__MACOSX/*' | head -n1)
           echo "Using SDK: $SDK_DIR"
           IOS_SDK="$SDK_DIR" ./scripts/build_dynamic_island_linux.sh dist_island
 
