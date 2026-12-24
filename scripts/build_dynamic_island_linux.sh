@@ -25,7 +25,7 @@ SWIFT_REAL="$(readlink -f "$SWIFTC")"
 SWIFT_BASE_RES="$(cd "$(dirname "$SWIFT_REAL")/../lib/swift" && pwd)"
 SWIFT_RES_DIR="$OUT_DIR/swift-resource-dir"
 mkdir -p "$SWIFT_RES_DIR"
-for item in clang shims _InternalSwiftScanDependencies host; do
+for item in clang _InternalSwiftScanDependencies; do
   if [ -e "$SWIFT_BASE_RES/$item" ]; then
     ln -s "$SWIFT_BASE_RES/$item" "$SWIFT_RES_DIR/$item"
   fi
@@ -44,6 +44,35 @@ fi
 TARGET="arm64-apple-ios17.0"
 PROTO_FILE="$ROOT_DIR/scripts/appintents-protocols.json"
 SWIFT_EXTRA_FLAGS=()
+
+# Resolve SwiftShims cleanly without duplicate module definitions between SDK and Linux toolchain
+SDK_SHIMS_BAK="$OUT_DIR/sdk-shims-backup"
+PROBE_SWIFT="$OUT_DIR/probe.swift"
+printf 'import Foundation\nimport AppIntents\n' > "$PROBE_SWIFT"
+
+if [ -d "$SDK/usr/lib/swift/shims" ]; then
+  # Strategy A: Use SDK's own iOS shims as the single shims dir (avoid duplicate with Linux shims)
+  ln -sfn "$SDK/usr/lib/swift/shims" "$SWIFT_RES_DIR/shims"
+  if ! "$SWIFTC" -target "$TARGET" -sdk "$SDK" -resource-dir "$SWIFT_RES_DIR" -swift-version 5 -module-cache-path "$MOD_CACHE" -typecheck "$PROBE_SWIFT" 2>"$OUT_DIR/probe_a.log"; then
+    echo "Strategy A (SDK shims) failed; trying Strategy B (toolchain shims, removing duplicate SDK shims)..."
+    tail -n 20 "$OUT_DIR/probe_a.log" || true
+    rm -rf "$MOD_CACHE" && mkdir -p "$MOD_CACHE"
+    mv "$SDK/usr/lib/swift/shims" "$SDK_SHIMS_BAK"
+    ln -sfn "$SWIFT_BASE_RES/shims" "$SWIFT_RES_DIR/shims"
+    if ! "$SWIFTC" -target "$TARGET" -sdk "$SDK" -resource-dir "$SWIFT_RES_DIR" -swift-version 5 -module-cache-path "$MOD_CACHE" -typecheck "$PROBE_SWIFT" 2>"$OUT_DIR/probe_b.log"; then
+      echo "Strategy B also failed; trying Strategy C (-Xcc -I shims + explicit SwiftShims modulemap)..."
+      tail -n 20 "$OUT_DIR/probe_b.log" || true
+      rm -rf "$MOD_CACHE" && mkdir -p "$MOD_CACHE"
+      mv "$SDK_SHIMS_BAK" "$SDK/usr/lib/swift/shims"
+      ln -sfn "$SDK/usr/lib/swift/shims" "$SWIFT_RES_DIR/shims"
+      SWIFT_EXTRA_FLAGS=(-Xfrontend -disable-implicit-concurrency-module-import -I "$SDK/usr/lib/swift/shims" -Xcc "-I$SDK/usr/lib/swift/shims")
+      "$SWIFTC" -v -target "$TARGET" -sdk "$SDK" -resource-dir "$SWIFT_RES_DIR" "${SWIFT_EXTRA_FLAGS[@]}" -swift-version 5 -module-cache-path "$MOD_CACHE" -typecheck "$PROBE_SWIFT" || true
+    fi
+  fi
+else
+  ln -sfn "$SWIFT_BASE_RES/shims" "$SWIFT_RES_DIR/shims"
+fi
+rm -f "$PROBE_SWIFT"
 
 echo "[2/7] Cross-compiling shared VCShared module (ActivityAttributes + LiveActivityIntents + constvalues)..."
 "$SWIFTC" \
