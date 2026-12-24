@@ -50,6 +50,9 @@ if [ -f "$SWIFTUI_IFACE" ]; then
   sed -i 's/Accessing Environment<\\(Value.self)>'\''s value/Accessing Environment'\''s value/g' "$SWIFTUI_IFACE"
 fi
 
+# Strip newer iPhone 18 sub-architecture tokens (e.g. arm64e.x1-ios) from .tbd files for LLD 21
+find "$SDK" -name '*.tbd' -print0 | xargs -0 sed -i -E 's/, *arm64e\.[A-Za-z0-9_]+-ios//g; s/arm64e\.[A-Za-z0-9_]+-ios, *//g'
+
 TARGET="arm64-apple-ios17.0"
 PROTO_FILE="$ROOT_DIR/scripts/appintents-protocols.json"
 
