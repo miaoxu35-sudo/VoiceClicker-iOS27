@@ -181,6 +181,14 @@
     [self presentViewController:vc animated:YES completion:nil];
 }
 
+- (void)presentNewGestureGuide {
+    [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
+    VCOnboardingViewController *vc = [[VCOnboardingViewController alloc] init];
+    vc.isGestureGuideOnly = YES;
+    vc.modalPresentationStyle = UIModalPresentationPageSheet;
+    [self presentViewController:vc animated:YES completion:nil];
+}
+
 - (void)bindEngineAndHUD {
     __weak typeof(self) weakSelf = self;
 
@@ -661,6 +669,15 @@
     [topRow addArrangedSubview:newPresetBtn];
     [self.contentStack addArrangedSubview:topRow];
 
+    VCGlassButton *gestureGuideBtn = [[VCGlassButton alloc] initWithTitle:@"如何添加新手势？（先开语音控制）"
+                                                               symbolName:@"hand.tap.fill"
+                                                                tintColor:[UIColor colorWithRed:0.90 green:0.95 blue:1.00 alpha:0.92]
+                                                          foregroundColor:[VCGlassKit primaryBlue]];
+    gestureGuideBtn.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
+    [gestureGuideBtn.heightAnchor constraintEqualToConstant:42].active = YES;
+    [gestureGuideBtn addTarget:self action:@selector(presentNewGestureGuide) forControlEvents:UIControlEventTouchUpInside];
+    [self.contentStack addArrangedSubview:gestureGuideBtn];
+
     for (NSUInteger i = 0; i < preset.steps.count; i++) {
         VCVoiceStep *step = preset.steps[i];
         BOOL isRecThis = [self.recordingTargetKey isEqualToString:step.stepId];
@@ -759,9 +776,9 @@
     [cardStack addArrangedSubview:hdr];
 
     NSArray<NSArray<NSString *> *> *rows = @[
-        @[@"bolt.circle.fill", @"1. 安装快捷指令", @"开启 / 关闭语音控制"],
-        @[@"hand.tap.fill", @"2. 录制语音手势", @"游戏内说「开始录制手势」并命名"],
-        @[@"mic.circle.fill", @"3. 录口令并开始", @"长按灵动岛直接暂停或停止"],
+        @[@"bolt.circle.fill", @"1. 安装快捷指令", @"一键添加开启 / 关闭语音控制"],
+        @[@"hand.tap.fill", @"2. 开语音控制，去游戏录手势", @"先开语音控制，切游戏说「开始录制手势」并命名"],
+        @[@"mic.circle.fill", @"3. 录同名声音并开始", @"长按灵动岛直接暂停 / 停止，不跳 App"],
     ];
 
     for (NSArray<NSString *> *item in rows) {
@@ -785,6 +802,7 @@
         s.text = item[2];
         s.font = [UIFont systemFontOfSize:12.5];
         s.textColor = [VCGlassKit secondarySlateText];
+        s.numberOfLines = 0;
 
         [txt addArrangedSubview:t];
         [txt addArrangedSubview:s];
@@ -795,11 +813,19 @@
 
     [self.contentStack addArrangedSubview:card];
 
-    VCGlassButton *wizardBtn = [[VCGlassButton alloc] initWithTitle:@"重新运行准备流程"
+    VCGlassButton *gestureGuideBtn = [[VCGlassButton alloc] initWithTitle:@"添加新手势指引（先开语音控制）"
+                                                               symbolName:@"hand.tap.fill"
+                                                                tintColor:[VCGlassKit primaryBlue]
+                                                          foregroundColor:[UIColor whiteColor]];
+    [gestureGuideBtn.heightAnchor constraintEqualToConstant:50].active = YES;
+    [gestureGuideBtn addTarget:self action:@selector(presentNewGestureGuide) forControlEvents:UIControlEventTouchUpInside];
+    [self.contentStack addArrangedSubview:gestureGuideBtn];
+
+    VCGlassButton *wizardBtn = [[VCGlassButton alloc] initWithTitle:@"重新运行三步准备流程"
                                                          symbolName:@"sparkles"
-                                                          tintColor:[VCGlassKit primaryBlue]
-                                                    foregroundColor:[UIColor whiteColor]];
-    [wizardBtn.heightAnchor constraintEqualToConstant:50].active = YES;
+                                                          tintColor:[UIColor colorWithWhite:1.0 alpha:0.92]
+                                                    foregroundColor:[VCGlassKit primaryBlue]];
+    [wizardBtn.heightAnchor constraintEqualToConstant:48].active = YES;
     [wizardBtn addTarget:self action:@selector(reopenOnboardingStep1) forControlEvents:UIControlEventTouchUpInside];
     [self.contentStack addArrangedSubview:wizardBtn];
 
@@ -1069,10 +1095,26 @@
 - (void)addStepTapped {
     [VCGlassKit hapticImpact:UIImpactFeedbackStyleLight];
     VCRoutinePreset *p = [VCRoutineStore sharedStore].activePreset;
-    NSString *lbl = [NSString stringWithFormat:@"步骤 %lu", (unsigned long)(p.steps.count + 1)];
-    [p.steps addObject:[VCVoiceStep stepWithLabel:lbl wait:6.0]];
-    [[VCRoutineStore sharedStore] save];
-    [self rebuildCurrentTabAnimated:NO];
+    NSString *defaultLbl = [NSString stringWithFormat:@"步骤 %lu", (unsigned long)(p.steps.count + 1)];
+
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"添加新手势步骤"
+                                                                   message:@"前提：先开启「语音控制」→ 切去游戏说「开始录制手势」并起名保存 → 再把名字填在下方并录下同名声音。"
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.placeholder = @"手势名称（如：领奖励、下一关）";
+    }];
+    [alert addAction:[UIAlertAction actionWithTitle:@"已录好，添加步骤" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *name = [alert.textFields.firstObject.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        if (name.length == 0) name = defaultLbl;
+        [p.steps addObject:[VCVoiceStep stepWithLabel:name wait:6.0]];
+        [[VCRoutineStore sharedStore] save];
+        [self rebuildCurrentTabAnimated:NO];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"还没录，看新手势指引" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        [self presentNewGestureGuide];
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)stepSwitchChanged:(UISwitch *)sw {
