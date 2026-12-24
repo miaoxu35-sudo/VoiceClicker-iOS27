@@ -111,6 +111,13 @@ static inline double VCClamp(double v, double lo, double hi) {
     return p;
 }
 
+- (BOOL)hasAnyRecordedStep {
+    for (VCVoiceStep *s in self.steps) {
+        if (s.isEnabled && [s hasValidRecording]) return YES;
+    }
+    return NO;
+}
+
 - (nullable NSURL *)stopVoiceClipURL {
     if (self.stopVoiceClipFileName.length == 0) return nil;
     return [[VCRoutineStore recordingsDirectoryURL] URLByAppendingPathComponent:self.stopVoiceClipFileName];
@@ -198,6 +205,9 @@ static inline double VCClamp(double v, double lo, double hi) {
 @implementation VCRoutineStore
 
 static NSString *const kVCRoutineStorageKey = @"VoiceClicker_Presets_v1";
+static NSString *const kVCOnboardingDoneKey = @"VoiceClicker_OnboardingDone_v16";
+static NSString *const kVCInstalledEnableKey = @"VoiceClicker_InstalledEnable_v16";
+static NSString *const kVCInstalledDisableKey = @"VoiceClicker_InstalledDisable_v16";
 
 + (instancetype)sharedStore {
     static VCRoutineStore *store = nil;
@@ -225,8 +235,13 @@ static NSString *const kVCRoutineStorageKey = @"VoiceClicker_Presets_v1";
 }
 
 - (void)load {
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    self.hasCompletedOnboarding = [ud boolForKey:kVCOnboardingDoneKey];
+    self.installedEnableShortcut = [ud boolForKey:kVCInstalledEnableKey];
+    self.installedDisableShortcut = [ud boolForKey:kVCInstalledDisableKey];
+
     [self.presets removeAllObjects];
-    NSDictionary *saved = [[NSUserDefaults standardUserDefaults] dictionaryForKey:kVCRoutineStorageKey];
+    NSDictionary *saved = [ud dictionaryForKey:kVCRoutineStorageKey];
     if ([saved isKindOfClass:[NSDictionary class]]) {
         for (id d in saved[@"presets"]) {
             VCRoutinePreset *p = [VCRoutinePreset fromDictionary:d];
@@ -255,8 +270,12 @@ static NSString *const kVCRoutineStorageKey = @"VoiceClicker_Presets_v1";
         @"activePresetId": self.activePresetId ?: @"",
         @"presets": arr,
     };
-    [[NSUserDefaults standardUserDefaults] setObject:payload forKey:kVCRoutineStorageKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
+    NSUserDefaults *ud = [NSUserDefaults standardUserDefaults];
+    [ud setObject:payload forKey:kVCRoutineStorageKey];
+    [ud setBool:self.hasCompletedOnboarding forKey:kVCOnboardingDoneKey];
+    [ud setBool:self.installedEnableShortcut forKey:kVCInstalledEnableKey];
+    [ud setBool:self.installedDisableShortcut forKey:kVCInstalledDisableKey];
+    [ud synchronize];
 }
 
 - (nullable VCRoutinePreset *)presetById:(NSString *)pid {

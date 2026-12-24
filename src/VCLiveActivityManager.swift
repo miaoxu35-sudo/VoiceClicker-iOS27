@@ -1,11 +1,10 @@
 //
 //  VCLiveActivityManager.swift
-//  VoiceClicker v1.5.1
-//
-//  Objective-C bridge managing iOS 16.2+ / iOS 27 Dynamic Island Live Activities.
+//  VoiceClicker v1.6.0
 //
 
 import ActivityKit
+import AppIntents
 import Foundation
 import VCShared
 
@@ -26,6 +25,18 @@ public final class VCLiveActivityManager: NSObject {
 
     private override init() {
         super.init()
+        // Keep shared LiveActivityIntent types referenced so the linker never strips them
+        _ = VCTogglePauseResumeIntent.self
+        _ = VCStopClickerIntent.self
+
+        Task { @MainActor in
+            VCLiveActivityActionBridge.onTogglePauseResume = { [weak self] in
+                self?.onTogglePauseResume?()
+            }
+            VCLiveActivityActionBridge.onStop = { [weak self] in
+                self?.onStopRequested?()
+            }
+        }
     }
 
     public var isExtensionInstalled: Bool {
@@ -35,17 +46,11 @@ public final class VCLiveActivityManager: NSObject {
     }
 
     public var isSupported: Bool {
-        if #available(iOS 16.2, *) {
-            return isExtensionInstalled && ActivityAuthorizationInfo().areActivitiesEnabled
-        }
-        return false
+        return isExtensionInstalled && ActivityAuthorizationInfo().areActivitiesEnabled
     }
 
     public var isActive: Bool {
-        if #available(iOS 16.2, *) {
-            return !Activity<VCLiveActivityAttributes>.activities.isEmpty
-        }
-        return false
+        return !Activity<VCLiveActivityAttributes>.activities.isEmpty
     }
 
     @objc(startWithPresetName:stateCode:phrase:statusNote:completedCycles:maxCycles:elapsedSeconds:countdownRemaining:completion:)
@@ -60,19 +65,14 @@ public final class VCLiveActivityManager: NSObject {
         countdownRemaining: Double,
         completion: ((Bool, String?) -> Void)?
     ) {
-        guard #available(iOS 16.2, *) else {
-            completion?(false, "当前系统版本低于 iOS 16.2，不支持灵动岛实时活动。")
-            return
-        }
-
         guard isExtensionInstalled else {
-            completion?(false, "检测到安装包内的灵动岛扩展（VoiceClickerWidget.appex）在签名安装时被移除了。\n请确认安装的是 VoiceClicker-DynamicIsland.ipa，并在自签工具里关闭「移除扩展 / Remove Plugins」（或改用 SideStore / AltStore / 证书签名安装）。")
+            completion?(false, "灵动岛扩展（VoiceClickerWidget.appex）缺失，请在签名工具中保留扩展后重装。")
             return
         }
 
         let auth = ActivityAuthorizationInfo()
         guard auth.areActivitiesEnabled else {
-            completion?(false, "请在「设置 → 灵动声控 → 实时活动」中开启实时活动权限后重试。")
+            completion?(false, "请在「设置 → 灵动声控 → 实时活动」中打开权限。")
             return
         }
 
@@ -91,7 +91,6 @@ public final class VCLiveActivityManager: NSObject {
             nextFireDate: fireDate
         )
 
-        // Reuse existing activity if already live
         if let existing = Activity<VCLiveActivityAttributes>.activities.first {
             currentActivityId = existing.id
             lastStateCode = stateCode
@@ -127,7 +126,7 @@ public final class VCLiveActivityManager: NSObject {
                 completion?(true, nil)
             }
         } catch {
-            let msg = "无法启动灵动岛：\(error.localizedDescription)\n（诊断：扩展存在=\(isExtensionInstalled ? "是" : "否")，权限开启=\(auth.areActivitiesEnabled ? "是" : "否")）"
+            let msg = "无法开启灵动岛：\(error.localizedDescription)"
             DispatchQueue.main.async {
                 self.onActivityStateChanged?(false)
                 completion?(false, msg)
@@ -145,7 +144,6 @@ public final class VCLiveActivityManager: NSObject {
         elapsedSeconds: Int,
         countdownRemaining: Double
     ) {
-        guard #available(iOS 16.2, *) else { return }
         let activities = Activity<VCLiveActivityAttributes>.activities
         guard !activities.isEmpty else { return }
 
@@ -188,7 +186,6 @@ public final class VCLiveActivityManager: NSObject {
 
     @objc(endWithStatusNote:)
     public func end(statusNote: String) {
-        guard #available(iOS 16.2, *) else { return }
         let activities = Activity<VCLiveActivityAttributes>.activities
         guard !activities.isEmpty else {
             DispatchQueue.main.async {
@@ -200,7 +197,7 @@ public final class VCLiveActivityManager: NSObject {
         let finalState = VCLiveActivityAttributes.ContentState(
             stateCode: 0,
             phrase: "",
-            statusNote: statusNote.isEmpty ? "已停止挂机" : statusNote,
+            statusNote: statusNote.isEmpty ? "已关闭" : statusNote,
             completedCycles: max(0, lastCycles),
             maxCycles: 0,
             elapsedSeconds: 0,

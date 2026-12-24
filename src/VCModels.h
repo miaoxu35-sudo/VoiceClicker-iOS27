@@ -49,6 +49,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong) NSMutableArray<VCVoiceStep *> *steps;
 
 + (instancetype)defaultPreset;
+- (BOOL)hasAnyRecordedStep;
 - (nullable NSURL *)stopVoiceClipURL;
 - (BOOL)hasValidStopVoiceClip;
 - (NSDictionary *)toDictionary;
@@ -61,6 +62,9 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, strong, readonly) NSMutableArray<VCRoutinePreset *> *presets;
 @property (nonatomic, copy) NSString *activePresetId;
 @property (nonatomic, strong, readonly) VCRoutinePreset *activePreset;
+@property (nonatomic, assign) BOOL hasCompletedOnboarding;
+@property (nonatomic, assign) BOOL installedEnableShortcut;
+@property (nonatomic, assign) BOOL installedDisableShortcut;
 
 + (instancetype)sharedStore;
 + (NSURL *)recordingsDirectoryURL;

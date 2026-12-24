@@ -1,9 +1,10 @@
 //
 //  VoiceClickerWidget.swift
-//  VoiceClickerWidget v1.5.0 (iOS 27 Blue & White Dynamic Island + Lock Screen Live Activity)
+//  VoiceClickerWidget v1.6.0 (Interactive Dynamic Island — No-Jump LiveActivityIntent)
 //
 
 import ActivityKit
+import AppIntents
 import Foundation
 import SwiftUI
 import VCShared
@@ -17,14 +18,9 @@ private extension Color {
     static let vcDeepNavy = Color(red: 0.05, green: 0.14, blue: 0.30)
 }
 
-private let kToggleURL = URL(string: "voiceclicker://toggle")!
-private let kStopURL = URL(string: "voiceclicker://stop")!
-
-@available(iOS 16.2, *)
 struct VCLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: VCLiveActivityAttributes.self) { context in
-            // Lock Screen / Notification Center Live Activity Banner (Blue & White frosted aesthetic)
             VCLockScreenBannerView(
                 presetName: context.attributes.presetName,
                 state: context.state
@@ -33,7 +29,6 @@ struct VCLiveActivityWidget: Widget {
             .activitySystemActionForegroundColor(Color.vcAppleBlue)
         } dynamicIsland: { context in
             DynamicIsland {
-                // Expanded Dynamic Island (long press)
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 8) {
                         ZStack {
@@ -77,7 +72,7 @@ struct VCLiveActivityWidget: Widget {
                             Image(systemName: "mic.fill")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(Color.vcSkyBlue)
-                            Text(context.state.phrase.isEmpty ? "待机中" : "「\(context.state.phrase)」")
+                            Text(context.state.phrase.isEmpty ? "待机中" : context.state.phrase)
                                 .font(.system(size: 12.5, weight: .semibold))
                                 .foregroundStyle(Color.white.opacity(0.92))
                                 .lineLimit(1)
@@ -88,12 +83,13 @@ struct VCLiveActivityWidget: Widget {
                         .padding(.vertical, 6)
                         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
+                        // Interactive LiveActivityIntent buttons: execute directly inside Dynamic Island without jumping to App!
                         HStack(spacing: 10) {
-                            Link(destination: kToggleURL) {
+                            Button(intent: VCTogglePauseResumeIntent()) {
                                 HStack(spacing: 5) {
                                     Image(systemName: context.state.isActiveOrCountdown ? "pause.fill" : "play.fill")
                                         .font(.system(size: 12, weight: .bold))
-                                    Text(context.state.isActiveOrCountdown ? "暂停" : "继续")
+                                    Text(primaryButtonTitle(for: context.state))
                                         .font(.system(size: 13, weight: .bold))
                                 }
                                 .foregroundStyle(Color.white)
@@ -101,12 +97,13 @@ struct VCLiveActivityWidget: Widget {
                                 .padding(.vertical, 9)
                                 .background(Color.vcAppleBlue, in: Capsule())
                             }
+                            .buttonStyle(.plain)
 
-                            Link(destination: kStopURL) {
+                            Button(intent: VCStopClickerIntent()) {
                                 HStack(spacing: 5) {
                                     Image(systemName: "stop.fill")
                                         .font(.system(size: 12, weight: .bold))
-                                    Text("停止关声控")
+                                    Text("停止")
                                         .font(.system(size: 13, weight: .bold))
                                 }
                                 .foregroundStyle(Color.white)
@@ -114,22 +111,25 @@ struct VCLiveActivityWidget: Widget {
                                 .padding(.vertical, 9)
                                 .background(Color.vcCoralRed, in: Capsule())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .padding(.top, 4)
                 }
             } compactLeading: {
-                HStack(spacing: 4) {
-                    Image(systemName: statusSymbol(for: context.state))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(accentColor(for: context.state))
-                }
-                .padding(.leading, 2)
+                Image(systemName: statusSymbol(for: context.state))
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(accentColor(for: context.state))
+                    .padding(.leading, 2)
             } compactTrailing: {
                 if context.state.isPaused {
                     Text("暂停")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Color.vcAmber)
+                } else if context.state.isIdle {
+                    Text("待机")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Color.vcSkyBlue)
                 } else if context.state.isCountdown, let fireDate = context.state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
                     Text(timerInterval: Date()...fireDate, countsDown: true)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
@@ -155,49 +155,48 @@ struct VCLiveActivityWidget: Widget {
         if state.isPaused { return Color.vcAmber }
         if state.isRunning { return Color.vcSkyBlue }
         if state.isCountdown { return Color.vcAppleBlue }
-        return Color.gray
+        return Color.vcSkyBlue
     }
 
     private func statusSymbol(for state: VCLiveActivityAttributes.ContentState) -> String {
         if state.isPaused { return "pause.circle.fill" }
         if state.isRunning { return "waveform.circle.fill" }
         if state.isCountdown { return "timer" }
-        return "checkmark.circle.fill"
+        return "play.circle.fill"
     }
 
     private func statusShortText(for state: VCLiveActivityAttributes.ContentState) -> String {
         if state.isPaused { return "已暂停" }
-        if state.isRunning { return "挂机运行中" }
-        if state.isCountdown { return "准备切入游戏" }
+        if state.isRunning { return "运行中" }
+        if state.isCountdown { return "倒计时" }
         return "待机中"
+    }
+
+    private func primaryButtonTitle(for state: VCLiveActivityAttributes.ContentState) -> String {
+        if state.isActiveOrCountdown { return "暂停" }
+        if state.isPaused { return "继续" }
+        return "开始"
     }
 
     @ViewBuilder
     private func countdownView(for state: VCLiveActivityAttributes.ContentState, fontSize: CGFloat, textColor: Color) -> some View {
         if state.isActiveOrCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
-            HStack(spacing: 3) {
-                Text("下次")
-                    .font(.system(size: fontSize - 1, weight: .medium))
-                    .foregroundStyle(textColor.opacity(0.8))
-                Text(timerInterval: Date()...fireDate, countsDown: true)
-                    .font(.system(size: fontSize, weight: .bold, design: .monospaced))
-                    .monospacedDigit()
-                    .foregroundStyle(textColor)
-            }
+            Text(timerInterval: Date()...fireDate, countsDown: true)
+                .font(.system(size: fontSize, weight: .bold, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(textColor)
         } else if state.isPaused {
             Text("已暂停")
                 .font(.system(size: fontSize, weight: .semibold))
                 .foregroundStyle(Color.vcAmber)
         } else {
-            Text(state.statusNote)
+            Text("待机")
                 .font(.system(size: fontSize - 1, weight: .medium))
                 .foregroundStyle(textColor.opacity(0.85))
-                .lineLimit(1)
         }
     }
 }
 
-@available(iOS 16.2, *)
 private struct VCLockScreenBannerView: View {
     let presetName: String
     let state: VCLiveActivityAttributes.ContentState
@@ -219,9 +218,9 @@ private struct VCLockScreenBannerView: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Color.vcDeepNavy)
                         .lineLimit(1)
-                    Text(state.phrase.isEmpty ? state.statusNote : "口令「\(state.phrase)」 · \(state.statusNote)")
+                    Text(state.phrase.isEmpty ? "待机中" : state.phrase)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.vcDeepNavy.opacity(0.70))
+                        .foregroundStyle(Color.vcDeepNavy.opacity(0.65))
                         .lineLimit(1)
                 }
 
@@ -239,11 +238,11 @@ private struct VCLockScreenBannerView: View {
             }
 
             HStack(spacing: 10) {
-                Link(destination: kToggleURL) {
+                Button(intent: VCTogglePauseResumeIntent()) {
                     HStack(spacing: 5) {
                         Image(systemName: state.isActiveOrCountdown ? "pause.fill" : "play.fill")
                             .font(.system(size: 12, weight: .bold))
-                        Text(state.isActiveOrCountdown ? "暂停挂机" : "继续挂机")
+                        Text(state.isActiveOrCountdown ? "暂停" : (state.isPaused ? "继续" : "开始"))
                             .font(.system(size: 13, weight: .bold))
                     }
                     .foregroundStyle(Color.white)
@@ -251,12 +250,13 @@ private struct VCLockScreenBannerView: View {
                     .padding(.vertical, 8)
                     .background(Color.vcAppleBlue, in: Capsule())
                 }
+                .buttonStyle(.plain)
 
-                Link(destination: kStopURL) {
+                Button(intent: VCStopClickerIntent()) {
                     HStack(spacing: 5) {
                         Image(systemName: "stop.fill")
                             .font(.system(size: 12, weight: .bold))
-                        Text("停止并关声控")
+                        Text("停止")
                             .font(.system(size: 13, weight: .bold))
                     }
                     .foregroundStyle(Color.white)
@@ -264,6 +264,7 @@ private struct VCLockScreenBannerView: View {
                     .padding(.vertical, 8)
                     .background(Color.vcCoralRed, in: Capsule())
                 }
+                .buttonStyle(.plain)
             }
         }
         .padding(14)

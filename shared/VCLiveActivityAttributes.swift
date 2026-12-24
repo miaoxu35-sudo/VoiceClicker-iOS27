@@ -1,12 +1,11 @@
 //
 //  VCLiveActivityAttributes.swift
-//  VoiceClicker v1.5.0 (Shared between Main App & Widget Extension)
+//  VoiceClicker v1.6.0 (VCShared module)
 //
 
 import ActivityKit
 import Foundation
 
-@available(iOS 16.2, *)
 public struct VCLiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         /// 0 = Idle, 1 = Countdown, 2 = Running, 3 = Paused
@@ -42,6 +41,7 @@ public struct VCLiveActivityAttributes: ActivityAttributes {
         public var isRunning: Bool { stateCode == 2 }
         public var isCountdown: Bool { stateCode == 1 }
         public var isPaused: Bool { stateCode == 3 }
+        public var isIdle: Bool { stateCode == 0 }
         public var isActiveOrCountdown: Bool { stateCode == 1 || stateCode == 2 }
 
         public var cycleBadgeText: String {

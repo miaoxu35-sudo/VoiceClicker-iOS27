@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS16.5.sdk}"
+SDK="${IOS_SDK:-/tmp/ios-toolchain/sdk/iPhoneOS26.5.sdk}"
 LDID="${LDID_BIN:-/tmp/ios-toolchain/ldid_linux_x86_64}"
 SWIFTC="${SWIFTC_BIN:-$(command -v swiftc || echo /usr/share/swift/usr/bin/swiftc)}"
 OUT_DIR="${1:-$ROOT_DIR/dist_island}"
@@ -39,9 +39,10 @@ if [ -f "$SWIFTUI_IFACE" ]; then
   sed -i 's/Accessing Environment<\\(Value.self)>'\''s value/Accessing Environment'\''s value/g' "$SWIFTUI_IFACE"
 fi
 
-TARGET="arm64-apple-ios16.2"
+TARGET="arm64-apple-ios17.0"
+PROTO_FILE="$ROOT_DIR/scripts/appintents-protocols.json"
 
-echo "[2/7] Cross-compiling shared ActivityAttributes module (VCShared)..."
+echo "[2/7] Cross-compiling shared VCShared module (ActivityAttributes + LiveActivityIntents + constvalues)..."
 "$SWIFTC" \
   -target "$TARGET" \
   -sdk "$SDK" \
@@ -53,9 +54,14 @@ echo "[2/7] Cross-compiling shared ActivityAttributes module (VCShared)..."
   -application-extension \
   -module-name VCShared \
   -O \
+  -emit-const-values \
+  -emit-const-values-path "$OBJ_DIR/VCShared.swiftconstvalues" \
+  -Xfrontend -const-gather-protocols-file \
+  -Xfrontend "$PROTO_FILE" \
   -emit-module -emit-module-path "$OBJ_DIR/VCShared.swiftmodule" \
   -emit-object -o "$OBJ_DIR/VCShared.o" \
-  "$ROOT_DIR/shared/VCLiveActivityAttributes.swift"
+  "$ROOT_DIR/shared/VCLiveActivityAttributes.swift" \
+  "$ROOT_DIR/shared/VCLiveActivityIntents.swift"
 
 echo "[3/7] Cross-compiling main app Swift bridge (VCLiveActivityManager)..."
 "$SWIFTC" \
@@ -79,6 +85,7 @@ OBJC_FILES=(
   "$ROOT_DIR/src/VCModels.m"
   "$ROOT_DIR/src/VCVoiceEngine.m"
   "$ROOT_DIR/src/VCPiPHUDController.m"
+  "$ROOT_DIR/src/VCOnboardingViewController.m"
   "$ROOT_DIR/src/VCMainViewController.m"
   "$ROOT_DIR/src/main.m"
 )
@@ -92,7 +99,7 @@ for f in "${OBJC_FILES[@]}"; do
     -fobjc-arc \
     -fmodules \
     -fmodules-cache-path="$MOD_CACHE" \
-    -O2 -Wall -Wno-unused-function \
+    -O2 -Wall -Wno-unused-function -Wno-deprecated-declarations \
     -I"$ROOT_DIR/src" \
     -I"$OBJ_DIR" \
     -c "$f" \
@@ -100,12 +107,12 @@ for f in "${OBJC_FILES[@]}"; do
   OBJ_LIST+=("$OBJ_DIR/$base.o")
 done
 
-echo "[5/7] Linking main app arm64 binary (SDK 26.0 Liquid Glass flag)..."
+echo "[5/7] Linking main app arm64 binary (SDK 26.5)..."
 clang \
   -target "$TARGET" \
   -isysroot "$SDK" \
   -fuse-ld=lld \
-  -Wl,-platform_version,ios,16.2,26.0 \
+  -Wl,-platform_version,ios,17.0,26.5 \
   -L"$SDK/usr/lib/swift" \
   -F"$SDK/System/Library/Frameworks" \
   -Wl,-rpath,/usr/lib/swift \
@@ -119,6 +126,7 @@ clang \
   -framework CoreGraphics \
   -framework QuartzCore \
   -framework ActivityKit \
+  -framework AppIntents \
   -framework SwiftUI \
   "${OBJ_LIST[@]}" \
   -o "$APP_DIR/VoiceClicker"
@@ -144,7 +152,7 @@ clang \
   -isysroot "$SDK" \
   -fuse-ld=lld \
   -fapplication-extension \
-  -Wl,-platform_version,ios,16.2,26.0 \
+  -Wl,-platform_version,ios,17.0,26.5 \
   -Wl,-e,_NSExtensionMain \
   -Wl,-u,_main \
   -L"$SDK/usr/lib/swift" \
@@ -155,16 +163,25 @@ clang \
   -framework WidgetKit \
   -framework SwiftUI \
   -framework ActivityKit \
+  -framework AppIntents \
   -framework Foundation \
   -framework UIKit \
   "$OBJ_DIR/VCShared.o" \
   "$OBJ_DIR/VCWidgetSwift.o" \
   -o "$EXT_DIR/VoiceClickerWidget"
 
-echo "[7/7] Generating icons, copying Info.plists, ad-hoc signing & packaging IPA..."
+echo "[7/7] Generating Metadata.appintents, icons, Info.plists, signing & packaging IPA..."
+python3 "$ROOT_DIR/scripts/generate_appintents_metadata.py" "$OBJ_DIR/VCShared.swiftconstvalues" "$APP_DIR" "$EXT_DIR"
 python3 "$ROOT_DIR/scripts/generate_icons.py" "$APP_DIR"
 cp "$ROOT_DIR/Info.plist" "$APP_DIR/Info.plist"
 cp "$ROOT_DIR/widget/Info.plist" "$EXT_DIR/Info.plist"
+
+# Verify LiveActivityIntent metadata symbols survived linking in BOTH binaries
+for bin in "$APP_DIR/VoiceClicker" "$EXT_DIR/VoiceClickerWidget"; do
+  for sym in VCTogglePauseResumeIntent VCStopClickerIntent VCLiveActivityAttributes; do
+    strings "$bin" | grep -q "$sym" || { echo "ERROR: Missing symbol $sym in $bin"; exit 1; }
+  done
+done
 
 if [ -x "$LDID" ]; then
   "$LDID" -S "$EXT_DIR/VoiceClickerWidget"

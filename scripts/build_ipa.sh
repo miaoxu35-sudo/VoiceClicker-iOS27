@@ -46,6 +46,7 @@ SOURCES=(
     "src/VCModels.m"
     "src/VCVoiceEngine.m"
     "src/VCPiPHUDController.m"
+    "src/VCOnboardingViewController.m"
     "src/VCMainViewController.m"
     "src/main.m"
 )
