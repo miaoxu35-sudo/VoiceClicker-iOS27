@@ -163,6 +163,15 @@ echo "[6/7] Cross-compiling & linking VoiceClickerWidget.appex (-e _NSExtensionM
 clang \
   -target "$TARGET" \
   -isysroot "$SDK" \
+  -fobjc-arc \
+  -fapplication-extension \
+  -O2 -Wall \
+  -c "$ROOT_DIR/widget/VCPlatformCompat.m" \
+  -o "$OBJ_DIR/VCPlatformCompat.o"
+
+clang \
+  -target "$TARGET" \
+  -isysroot "$SDK" \
   -fuse-ld=lld \
   -fapplication-extension \
   -Wl,-platform_version,ios,17.0,27.3 \
@@ -181,6 +190,7 @@ clang \
   -framework UIKit \
   "$OBJ_DIR/VCShared.o" \
   "$OBJ_DIR/VCWidgetSwift.o" \
+  "$OBJ_DIR/VCPlatformCompat.o" \
   -o "$EXT_DIR/VoiceClickerWidget"
 
 echo "[7/7] Generating Metadata.appintents, icons, Info.plists, signing & packaging IPA..."
