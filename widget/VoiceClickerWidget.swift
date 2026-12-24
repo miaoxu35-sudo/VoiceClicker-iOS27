@@ -1,6 +1,7 @@
 //
 //  VoiceClickerWidget.swift
-//  VoiceClickerWidget v1.6.0 (Interactive Dynamic Island — No-Jump LiveActivityIntent)
+//  VoiceClickerWidget v1.6.4
+//  (iOS 27 Landscape Dynamic Island + Native OS Real-Time Timer + LiveActivityIntent)
 //
 
 import ActivityKit
@@ -21,12 +22,9 @@ private extension Color {
 struct VCLiveActivityWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: VCLiveActivityAttributes.self) { context in
-            VCLockScreenBannerView(
-                presetName: context.attributes.presetName,
-                state: context.state
-            )
-            .activityBackgroundTint(Color(red: 0.93, green: 0.97, blue: 1.00).opacity(0.92))
-            .activitySystemActionForegroundColor(Color.vcAppleBlue)
+            VCLockScreenBannerView(state: context.state)
+                .activityBackgroundTint(Color(red: 0.93, green: 0.97, blue: 1.00).opacity(0.92))
+                .activitySystemActionForegroundColor(Color.vcAppleBlue)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -40,7 +38,7 @@ struct VCLiveActivityWidget: Widget {
                                 .foregroundStyle(accentColor(for: context.state))
                         }
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(context.attributes.presetName)
+                            Text(context.state.displayTitle)
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(Color.white)
                                 .lineLimit(1)
@@ -59,9 +57,7 @@ struct VCLiveActivityWidget: Widget {
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(Color.vcSkyBlue)
-                        Text(context.state.elapsedFormatted)
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.72))
+                        elapsedTimeView(for: context.state, color: Color.white.opacity(0.76))
                     }
                     .padding(.trailing, 2)
                 }
@@ -83,7 +79,6 @@ struct VCLiveActivityWidget: Widget {
                         .padding(.vertical, 6)
                         .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
 
-                        // Interactive LiveActivityIntent buttons: execute directly inside Dynamic Island without jumping to App!
                         HStack(spacing: 10) {
                             Button(intent: VCTogglePauseResumeIntent()) {
                                 HStack(spacing: 5) {
@@ -161,8 +156,24 @@ struct VCLiveActivityWidget: Widget {
     }
 
     @ViewBuilder
+    private func elapsedTimeView(for state: VCLiveActivityAttributes.ContentState, color: Color) -> some View {
+        if state.isActiveOrCountdown, let startDate = state.sessionStartDate {
+            Text(startDate, style: .timer)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(color)
+                .multilineTextAlignment(.trailing)
+        } else {
+            Text(state.elapsedFormatted)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(color)
+        }
+    }
+
+    @ViewBuilder
     private func countdownView(for state: VCLiveActivityAttributes.ContentState, fontSize: CGFloat, textColor: Color) -> some View {
-        if state.isActiveOrCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
+        if state.isActiveOrCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.2) {
             Text(timerInterval: Date()...fireDate, countsDown: true)
                 .font(.system(size: fontSize, weight: .bold, design: .monospaced))
                 .monospacedDigit()
@@ -171,6 +182,10 @@ struct VCLiveActivityWidget: Widget {
             Text("已暂停")
                 .font(.system(size: fontSize, weight: .semibold))
                 .foregroundStyle(Color.vcAmber)
+        } else if state.isRunning {
+            Text("触发中")
+                .font(.system(size: fontSize - 1, weight: .semibold))
+                .foregroundStyle(textColor)
         } else {
             Text("待机")
                 .font(.system(size: fontSize - 1, weight: .medium))
@@ -180,7 +195,6 @@ struct VCLiveActivityWidget: Widget {
 }
 
 private struct VCLockScreenBannerView: View {
-    let presetName: String
     let state: VCLiveActivityAttributes.ContentState
 
     var body: some View {
@@ -196,7 +210,7 @@ private struct VCLockScreenBannerView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("灵动声控 · \(presetName)")
+                    Text("灵动声控 · \(state.displayTitle)")
                         .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(Color.vcDeepNavy)
                         .lineLimit(1)
@@ -213,9 +227,18 @@ private struct VCLockScreenBannerView: View {
                         .font(.system(size: 18, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Color.vcAppleBlue)
-                    Text(state.elapsedFormatted)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color.vcDeepNavy.opacity(0.55))
+                    if state.isActiveOrCountdown, let startDate = state.sessionStartDate {
+                        Text(startDate, style: .timer)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.vcDeepNavy.opacity(0.55))
+                            .multilineTextAlignment(.trailing)
+                    } else {
+                        Text(state.elapsedFormatted)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.vcDeepNavy.opacity(0.55))
+                    }
                 }
             }
 
@@ -272,7 +295,6 @@ private struct VCLandscapeAdaptiveCompactTrailingView: View {
 
     var body: some View {
         if isLimitedInWidth {
-            // iOS 27 Landscape Dynamic Island: fit cleanly inside a 28pt circle without clipping
             Group {
                 if state.isPaused {
                     Image(systemName: "pause.fill")
@@ -310,7 +332,7 @@ private struct VCStandardCompactTrailingContent: View {
             Text("待机")
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(Color.vcSkyBlue)
-        } else if state.isCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.4) {
+        } else if state.isCountdown, let fireDate = state.nextFireDate, fireDate > Date().addingTimeInterval(0.25) {
             Text(timerInterval: Date()...fireDate, countsDown: true)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .monospacedDigit()

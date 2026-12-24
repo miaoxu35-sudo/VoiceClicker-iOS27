@@ -645,6 +645,10 @@ static NSString *const kVCDisableShortcutURL = @"https://www.icloud.com/shortcut
 }
 
 - (void)tapFinish {
+    if (self.isRecording && [VCVoiceEngine sharedEngine].isRecordingVoiceClip) {
+        self.isRecording = NO;
+        [[VCVoiceEngine sharedEngine] stopRecordingClipWithCompletion:^(BOOL saved, NSTimeInterval duration, NSString * _Nullable errorMsg) {}];
+    }
     [VCGlassKit hapticSuccess];
     VCRoutineStore *store = [VCRoutineStore sharedStore];
     store.hasCompletedOnboarding = YES;

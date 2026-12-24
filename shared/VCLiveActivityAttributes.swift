@@ -1,6 +1,6 @@
 //
 //  VCLiveActivityAttributes.swift
-//  VoiceClicker v1.6.0 (VCShared module)
+//  VoiceClicker v1.6.4 (VCShared module)
 //
 
 import ActivityKit
@@ -10,31 +10,39 @@ public struct VCLiveActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         /// 0 = Idle, 1 = Countdown, 2 = Running, 3 = Paused
         public var stateCode: Int
+        public var presetName: String
         public var phrase: String
         public var statusNote: String
         public var completedCycles: Int
         public var maxCycles: Int
         public var elapsedSeconds: Int
         public var countdownRemaining: Double
+        /// Anchored start date for native OS-driven real-time ticking timer (`Text(date, style: .timer)`)
+        public var sessionStartDate: Date?
+        /// Anchored fire date for native OS-driven countdown (`Text(timerInterval:, countsDown: true)`)
         public var nextFireDate: Date?
 
         public init(
             stateCode: Int,
+            presetName: String,
             phrase: String,
             statusNote: String,
             completedCycles: Int,
             maxCycles: Int,
             elapsedSeconds: Int,
             countdownRemaining: Double,
+            sessionStartDate: Date?,
             nextFireDate: Date?
         ) {
             self.stateCode = stateCode
+            self.presetName = presetName
             self.phrase = phrase
             self.statusNote = statusNote
             self.completedCycles = completedCycles
             self.maxCycles = maxCycles
             self.elapsedSeconds = elapsedSeconds
             self.countdownRemaining = countdownRemaining
+            self.sessionStartDate = sessionStartDate
             self.nextFireDate = nextFireDate
         }
 
@@ -43,6 +51,11 @@ public struct VCLiveActivityAttributes: ActivityAttributes {
         public var isPaused: Bool { stateCode == 3 }
         public var isIdle: Bool { stateCode == 0 }
         public var isActiveOrCountdown: Bool { stateCode == 1 || stateCode == 2 }
+
+        public var displayTitle: String {
+            let trimmed = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "默认方案" : trimmed
+        }
 
         public var cycleBadgeText: String {
             if maxCycles > 0 {

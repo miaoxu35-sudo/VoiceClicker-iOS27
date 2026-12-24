@@ -1,9 +1,9 @@
 //
 //  VCLiveActivityIntents.swift
-//  VoiceClicker v1.6.0 (VCShared module)
+//  VoiceClicker v1.6.4 (VCShared module)
 //
-//  LiveActivityIntent handlers run directly inside the VoiceClicker main app
-//  process in the background without opening/jumping to the app UI.
+//  - VCTogglePauseResumeIntent: openAppWhenRun = false (pause/resume silently inside Dynamic Island without leaving the game)
+//  - VCStopClickerIntent: openAppWhenRun = true (stops loop and triggers "关闭语音控制" Apple Shortcut reliably)
 //
 
 import AppIntents
@@ -30,8 +30,8 @@ public struct VCTogglePauseResumeIntent: LiveActivityIntent {
 }
 
 public struct VCStopClickerIntent: LiveActivityIntent {
-    public static var title: LocalizedStringResource = "停止挂机"
-    public static var openAppWhenRun: Bool = false
+    public static var title: LocalizedStringResource = "停止挂机并关闭语音控制"
+    public static var openAppWhenRun: Bool = true
     public static var isDiscoverable: Bool = false
 
     public init() {}

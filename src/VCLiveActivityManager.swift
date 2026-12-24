@@ -1,6 +1,12 @@
 //
 //  VCLiveActivityManager.swift
-//  VoiceClicker v1.6.0
+//  VoiceClicker v1.6.4
+//
+//  Event-driven, serialized ActivityKit manager:
+//  - Uses native OS-driven sessionStartDate & nextFireDate so timers tick at 60fps
+//    without spamming 1-second updates that trigger iOS background rate-limiting.
+//  - Serializes Activity.update() calls so cycle increments and state transitions
+//    always land in strict order and never get overwritten by stale tasks.
 //
 
 import ActivityKit
@@ -21,7 +27,12 @@ public final class VCLiveActivityManager: NSObject {
     private var lastStateCode: Int = -1
     private var lastCycles: Int = -1
     private var lastPhrase: String = ""
-    private var lastUpdateTimestamp: TimeInterval = 0
+    private var lastPresetName: String = ""
+    private var lastFireDateTs: TimeInterval = 0
+
+    // Serialized update queue state (accessed on MainActor)
+    private var pendingContent: ActivityContent<VCLiveActivityAttributes.ContentState>?
+    private var isDrainingUpdates: Bool = false
 
     private override init() {
         super.init()
@@ -29,13 +40,18 @@ public final class VCLiveActivityManager: NSObject {
         _ = VCTogglePauseResumeIntent.self
         _ = VCStopClickerIntent.self
 
-        Task { @MainActor [weak self] in
+        let wireBridge: @MainActor () -> Void = { [weak self] in
             VCLiveActivityActionBridge.onTogglePauseResume = { [weak self] in
                 self?.onTogglePauseResume?()
             }
             VCLiveActivityActionBridge.onStop = { [weak self] in
                 self?.onStopRequested?()
             }
+        }
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { wireBridge() }
+        } else {
+            Task { @MainActor in wireBridge() }
         }
     }
 
@@ -51,6 +67,66 @@ public final class VCLiveActivityManager: NSObject {
 
     public var isActive: Bool {
         return !Activity<VCLiveActivityAttributes>.activities.isEmpty
+    }
+
+    private func cleanPresetTitle(_ raw: String) -> String {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t == "未启动" {
+            return "默认方案"
+        }
+        return t
+    }
+
+    private func buildContentState(
+        presetName: String,
+        stateCode: Int,
+        phrase: String,
+        statusNote: String,
+        completedCycles: Int,
+        maxCycles: Int,
+        elapsedSeconds: Int,
+        countdownRemaining: Double
+    ) -> (VCLiveActivityAttributes.ContentState, TimeInterval) {
+        let now = Date()
+        let isActiveOrCountdown = (stateCode == 1 || stateCode == 2)
+        let sessionStart: Date? = isActiveOrCountdown
+            ? now.addingTimeInterval(-Double(max(0, elapsedSeconds)))
+            : nil
+        let fireDate: Date? = (isActiveOrCountdown && countdownRemaining > 0.25)
+            ? now.addingTimeInterval(countdownRemaining)
+            : nil
+        let fireTs = fireDate?.timeIntervalSince1970 ?? 0
+
+        let cs = VCLiveActivityAttributes.ContentState(
+            stateCode: stateCode,
+            presetName: cleanPresetTitle(presetName),
+            phrase: phrase,
+            statusNote: statusNote,
+            completedCycles: completedCycles,
+            maxCycles: maxCycles,
+            elapsedSeconds: max(0, elapsedSeconds),
+            countdownRemaining: max(0, countdownRemaining),
+            sessionStartDate: sessionStart,
+            nextFireDate: fireDate
+        )
+        return (cs, fireTs)
+    }
+
+    private func enqueueSerializedUpdate(_ content: ActivityContent<VCLiveActivityAttributes.ContentState>) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.pendingContent = content
+            guard !self.isDrainingUpdates else { return }
+            self.isDrainingUpdates = true
+            while let next = self.pendingContent {
+                self.pendingContent = nil
+                let activities = Activity<VCLiveActivityAttributes>.activities
+                for act in activities {
+                    await act.update(next)
+                }
+            }
+            self.isDrainingUpdates = false
+        }
     }
 
     @objc(startWithPresetName:stateCode:phrase:statusNote:completedCycles:maxCycles:elapsedSeconds:countdownRemaining:completion:)
@@ -76,40 +152,36 @@ public final class VCLiveActivityManager: NSObject {
             return
         }
 
-        let fireDate: Date? = (stateCode == 1 || stateCode == 2) && countdownRemaining > 0.3
-            ? Date().addingTimeInterval(countdownRemaining)
-            : nil
-
-        let contentState = VCLiveActivityAttributes.ContentState(
+        let title = cleanPresetTitle(presetName)
+        let (contentState, fireTs) = buildContentState(
+            presetName: title,
             stateCode: stateCode,
             phrase: phrase,
             statusNote: statusNote,
             completedCycles: completedCycles,
             maxCycles: maxCycles,
             elapsedSeconds: elapsedSeconds,
-            countdownRemaining: countdownRemaining,
-            nextFireDate: fireDate
+            countdownRemaining: countdownRemaining
         )
+        let content = ActivityContent(state: contentState, staleDate: nil)
+
+        lastPresetName = title
+        lastStateCode = stateCode
+        lastCycles = completedCycles
+        lastPhrase = phrase
+        lastFireDateTs = fireTs
 
         if let existing = Activity<VCLiveActivityAttributes>.activities.first {
             currentActivityId = existing.id
-            lastStateCode = stateCode
-            lastCycles = completedCycles
-            lastPhrase = phrase
-            lastUpdateTimestamp = Date().timeIntervalSince1970
-            Task {
-                await existing.update(ActivityContent(state: contentState, staleDate: nil))
-                await MainActor.run {
-                    self.onActivityStateChanged?(true)
-                    completion?(true, nil)
-                }
+            enqueueSerializedUpdate(content)
+            DispatchQueue.main.async {
+                self.onActivityStateChanged?(true)
+                completion?(true, nil)
             }
             return
         }
 
-        let attributes = VCLiveActivityAttributes(presetName: presetName.isEmpty ? "默认方案" : presetName)
-        let content = ActivityContent(state: contentState, staleDate: nil)
-
+        let attributes = VCLiveActivityAttributes(presetName: title)
         do {
             let activity = try Activity<VCLiveActivityAttributes>.request(
                 attributes: attributes,
@@ -117,10 +189,6 @@ public final class VCLiveActivityManager: NSObject {
                 pushType: nil
             )
             currentActivityId = activity.id
-            lastStateCode = stateCode
-            lastCycles = completedCycles
-            lastPhrase = phrase
-            lastUpdateTimestamp = Date().timeIntervalSince1970
             DispatchQueue.main.async {
                 self.onActivityStateChanged?(true)
                 completion?(true, nil)
@@ -134,8 +202,9 @@ public final class VCLiveActivityManager: NSObject {
         }
     }
 
-    @objc(updateWithStateCode:phrase:statusNote:completedCycles:maxCycles:elapsedSeconds:countdownRemaining:)
+    @objc(updateWithPresetName:stateCode:phrase:statusNote:completedCycles:maxCycles:elapsedSeconds:countdownRemaining:)
     public func update(
+        presetName: String,
         stateCode: Int,
         phrase: String,
         statusNote: String,
@@ -147,41 +216,38 @@ public final class VCLiveActivityManager: NSObject {
         let activities = Activity<VCLiveActivityAttributes>.activities
         guard !activities.isEmpty else { return }
 
-        let now = Date().timeIntervalSince1970
-        let significantChange = (stateCode != lastStateCode)
-            || (completedCycles != lastCycles)
-            || (phrase != lastPhrase)
-
-        if !significantChange && (now - lastUpdateTimestamp) < 1.0 {
-            return
-        }
-
-        lastStateCode = stateCode
-        lastCycles = completedCycles
-        lastPhrase = phrase
-        lastUpdateTimestamp = now
-
-        let fireDate: Date? = (stateCode == 1 || stateCode == 2) && countdownRemaining > 0.3
-            ? Date().addingTimeInterval(countdownRemaining)
-            : nil
-
-        let contentState = VCLiveActivityAttributes.ContentState(
+        let title = cleanPresetTitle(presetName)
+        let (contentState, fireTs) = buildContentState(
+            presetName: title,
             stateCode: stateCode,
             phrase: phrase,
             statusNote: statusNote,
             completedCycles: completedCycles,
             maxCycles: maxCycles,
             elapsedSeconds: elapsedSeconds,
-            countdownRemaining: countdownRemaining,
-            nextFireDate: fireDate
+            countdownRemaining: countdownRemaining
         )
-        let content = ActivityContent(state: contentState, staleDate: nil)
 
-        Task {
-            for act in activities {
-                await act.update(content)
-            }
-        }
+        // Event-driven diffing: strictly 1 Activity.update() per real event (Start/Cycle/Step/Pause/Resume/Stop)
+        let fireDateShifted = (fireTs > 0 && lastFireDateTs == 0)
+            || (fireTs > 0 && abs(fireTs - lastFireDateTs) > 0.85)
+
+        let changed = (stateCode != lastStateCode)
+            || (completedCycles != lastCycles)
+            || (phrase != lastPhrase)
+            || (title != lastPresetName)
+            || fireDateShifted
+
+        guard changed else { return }
+
+        lastPresetName = title
+        lastStateCode = stateCode
+        lastCycles = completedCycles
+        lastPhrase = phrase
+        lastFireDateTs = fireTs
+
+        let content = ActivityContent(state: contentState, staleDate: nil)
+        enqueueSerializedUpdate(content)
     }
 
     @objc(endWithStatusNote:)
@@ -196,25 +262,28 @@ public final class VCLiveActivityManager: NSObject {
 
         let finalState = VCLiveActivityAttributes.ContentState(
             stateCode: 0,
+            presetName: lastPresetName.isEmpty ? "默认方案" : lastPresetName,
             phrase: "",
             statusNote: statusNote.isEmpty ? "已关闭" : statusNote,
             completedCycles: max(0, lastCycles),
             maxCycles: 0,
             elapsedSeconds: 0,
             countdownRemaining: 0,
+            sessionStartDate: nil,
             nextFireDate: nil
         )
         let content = ActivityContent(state: finalState, staleDate: nil)
         currentActivityId = nil
         lastStateCode = -1
+        lastCycles = -1
+        lastFireDateTs = 0
 
-        Task {
+        Task { @MainActor [weak self] in
+            self?.pendingContent = nil
             for act in activities {
                 await act.end(content, dismissalPolicy: .immediate)
             }
-            await MainActor.run {
-                self.onActivityStateChanged?(false)
-            }
+            self?.onActivityStateChanged?(false)
         }
     }
 }

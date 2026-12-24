@@ -208,8 +208,8 @@
     };
     island.onStopRequested = ^{
         dispatch_async(dispatch_get_main_queue(), ^{
-            // Stops engine right inside Dynamic Island (background-safe, no forced app jump);
-            // keep Dynamic Island live in Idle state so user can restart from Island anytime.
+            // VCStopClickerIntent brings the app active briefly so iOS reliably runs "关闭语音控制";
+            // keep Dynamic Island alive in Idle state so user can restart anytime.
             [[VCVoiceEngine sharedEngine] stopWithNote:@"已停止" triggerVoiceControlOff:YES];
         });
     };
@@ -850,9 +850,17 @@
                       foregroundColor:active ? [UIColor whiteColor] : [VCGlassKit primaryBlue]];
 }
 
+- (NSString *)resolvedPresetNameForSnapshot:(VCEngineSnapshot *)snap {
+    NSString *name = snap.presetName;
+    if (name.length == 0 || [name isEqualToString:@"未启动"]) {
+        name = [VCRoutineStore sharedStore].activePreset.name;
+    }
+    return name.length > 0 ? name : @"默认方案";
+}
+
 - (void)startDynamicIslandWithSnapshot:(VCEngineSnapshot *)snap showErrorAlert:(BOOL)showAlert {
 #if VC_HAS_DYNAMIC_ISLAND
-    NSString *presetName = snap.presetName.length > 0 ? snap.presetName : ([VCRoutineStore sharedStore].activePreset.name ?: @"默认方案");
+    NSString *presetName = [self resolvedPresetNameForSnapshot:snap];
     __weak typeof(self) weakSelf = self;
     [[VCLiveActivityManager shared] startWithPresetName:presetName
                                               stateCode:(NSInteger)snap.state
@@ -879,13 +887,14 @@
 #if VC_HAS_DYNAMIC_ISLAND
     VCLiveActivityManager *island = [VCLiveActivityManager shared];
     if (island.isActive) {
-        [island updateWithStateCode:(NSInteger)snap.state
-                             phrase:(snap.currentPhrase ?: @"")
-                         statusNote:(snap.statusNote ?: @"待机中")
-                    completedCycles:snap.completedCycles
-                          maxCycles:snap.maxCycles
-                     elapsedSeconds:(NSInteger)snap.elapsedSeconds
-                 countdownRemaining:snap.countdownRemaining];
+        [island updateWithPresetName:[self resolvedPresetNameForSnapshot:snap]
+                           stateCode:(NSInteger)snap.state
+                              phrase:(snap.currentPhrase ?: @"")
+                          statusNote:(snap.statusNote ?: @"待机中")
+                     completedCycles:snap.completedCycles
+                           maxCycles:snap.maxCycles
+                      elapsedSeconds:(NSInteger)snap.elapsedSeconds
+                  countdownRemaining:snap.countdownRemaining];
     }
 #endif
 }
@@ -976,7 +985,7 @@
         NSString *err = nil;
         if (![eng startWithPreset:store.activePreset errorReason:&err]) {
             [self showAlertTitle:@"无法开始" message:err ?: @"请先录制口令"];
-        } else {
+        } else if (![self isDynamicIslandActive]) {
             [self startDynamicIslandWithSnapshot:eng.latestSnapshot showErrorAlert:NO];
         }
     }
@@ -1208,6 +1217,7 @@
         [sheet addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             [store selectPreset:p];
             [self rebuildCurrentTabAnimated:NO];
+            [self syncIdlePresetToDynamicIsland:p];
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"+ 新建方案" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
@@ -1217,6 +1227,7 @@
         [sheet addAction:[UIAlertAction actionWithTitle:@"删除当前方案" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *a) {
             [store deletePreset:store.activePreset];
             [self rebuildCurrentTabAnimated:NO];
+            [self syncIdlePresetToDynamicIsland:store.activePreset];
         }]];
     }
     [sheet addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
@@ -1225,14 +1236,25 @@
     [self presentViewController:sheet animated:YES completion:nil];
 }
 
+- (void)syncIdlePresetToDynamicIsland:(VCRoutinePreset *)preset {
+    if ([VCVoiceEngine sharedEngine].state != VCEngineStateIdle || !preset) return;
+    VCEngineSnapshot *idleSnap = [[VCEngineSnapshot alloc] init];
+    idleSnap.state = VCEngineStateIdle;
+    idleSnap.presetName = preset.name;
+    idleSnap.currentPhrase = preset.steps.firstObject.label ?: @"主手势";
+    idleSnap.statusNote = @"待机中";
+    [self syncDynamicIslandWithSnapshot:idleSnap];
+}
+
 - (void)createNewPresetTapped {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"新建方案" message:nil preferredStyle:UIAlertControllerStyleAlert];
     [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
         tf.placeholder = @"方案名称";
     }];
     [alert addAction:[UIAlertAction actionWithTitle:@"创建" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
-        [[VCRoutineStore sharedStore] createPresetWithName:alert.textFields.firstObject.text ?: @""];
+        VCRoutinePreset *created = [[VCRoutineStore sharedStore] createPresetWithName:alert.textFields.firstObject.text ?: @""];
         [self rebuildCurrentTabAnimated:NO];
+        [self syncIdlePresetToDynamicIsland:created];
     }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];

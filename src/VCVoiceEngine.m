@@ -31,6 +31,8 @@
 @property (nonatomic, assign) NSInteger stepCursor;
 @property (nonatomic, assign) NSInteger completedCycles;
 @property (nonatomic, assign) CFTimeInterval runStartTime;
+@property (nonatomic, assign) CFTimeInterval nextFireMediaTime;
+@property (nonatomic, assign) BOOL pausedFromCountdown;
 @property (nonatomic, assign) NSTimeInterval accumulatedElapsed;
 @property (nonatomic, assign) NSTimeInterval remainingWait;
 @property (nonatomic, assign) NSTimeInterval totalCurrentWait;
@@ -54,12 +56,26 @@
     self = [super init];
     if (self) {
         _state = VCEngineStateIdle;
+        VCRoutinePreset *active = [VCRoutineStore sharedStore].activePreset;
         _latestSnapshot = [[VCEngineSnapshot alloc] init];
-        _latestSnapshot.presetName = @"未启动";
-        _latestSnapshot.currentPhrase = @"待录制";
+        _latestSnapshot.presetName = (active.name.length > 0) ? active.name : @"默认方案";
+        _latestSnapshot.currentPhrase = active.steps.firstObject.label ?: @"主手势";
         [self configurePlaybackAudioSession];
+        [[NSNotificationCenter defaultCenter] addObserver:self
+                                                 selector:@selector(handleAudioInterruption:)
+                                                     name:AVAudioSessionInterruptionNotification
+                                                   object:nil];
     }
     return self;
+}
+
+- (void)handleAudioInterruption:(NSNotification *)note {
+    NSUInteger type = [note.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
+    if (type == AVAudioSessionInterruptionTypeEnded) {
+        if (self.state == VCEngineStateRunning || self.state == VCEngineStateCountdown) {
+            [self startKeepAliveAudio];
+        }
+    }
 }
 
 #pragma mark - Audio Session & Silent Background Keep-Alive
@@ -126,22 +142,32 @@
 
 #pragma mark - Apple Shortcuts Linkage (Auto Voice Control On/Off)
 
+- (void)openShortcutURLWhenActive:(NSURL *)url attemptsLeft:(NSInteger)attempts {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if ([UIApplication sharedApplication].applicationState == UIApplicationStateActive || attempts <= 0) {
+            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [self openShortcutURLWhenActive:url attemptsLeft:(attempts - 1)];
+        });
+    });
+}
+
 - (void)runAppleShortcutNamed:(NSString *)shortcutName {
-    if (shortcutName.length == 0) return;
+    NSString *trimmed = [shortcutName stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (trimmed.length == 0) return;
 
-    NSCharacterSet *allowed = [NSCharacterSet URLQueryAllowedCharacterSet];
-    NSString *encoded = [shortcutName stringByAddingPercentEncodingWithAllowedCharacters:allowed];
-    if (encoded.length == 0) return;
-
-    NSString *urlStr = [NSString stringWithFormat:@"shortcuts://run-shortcut?name=%@", encoded];
-    NSURL *url = [NSURL URLWithString:urlStr];
+    NSURLComponents *comps = [[NSURLComponents alloc] init];
+    comps.scheme = @"shortcuts";
+    comps.host = @"run-shortcut";
+    comps.queryItems = @[
+        [NSURLQueryItem queryItemWithName:@"name" value:trimmed]
+    ];
+    NSURL *url = comps.URL;
     if (!url) return;
 
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if ([UIApplication sharedApplication].applicationState == UIApplicationStateActive) {
-            [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-        }
-    });
+    [self openShortcutURLWhenActive:url attemptsLeft:5];
 }
 
 #pragma mark - Recorded Clip Playback
@@ -201,6 +227,7 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
     self.stepCursor = 0;
     self.completedCycles = 0;
     self.accumulatedElapsed = 0.0;
+    self.pausedFromCountdown = NO;
     self.runStartTime = CACurrentMediaTime();
 
     [self startKeepAliveAudio];
@@ -215,6 +242,7 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
         self.state = VCEngineStateCountdown;
         self.remainingWait = (NSTimeInterval)delaySec;
         self.totalCurrentWait = self.remainingWait;
+        self.nextFireMediaTime = CACurrentMediaTime() + self.remainingWait;
         [self publishSnapshotWithNote:preset.autoEnableVoiceControlOnStart
             ? @"正在自动开启语音控制，请切回游戏"
             : @"请切回游戏，即将开始播报录音"];
@@ -239,7 +267,10 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
 
 - (void)pause {
     if (self.state != VCEngineStateRunning && self.state != VCEngineStateCountdown) return;
-    self.accumulatedElapsed += (CACurrentMediaTime() - self.runStartTime);
+    CFTimeInterval now = CACurrentMediaTime();
+    self.pausedFromCountdown = (self.state == VCEngineStateCountdown);
+    self.accumulatedElapsed += MAX(0.0, now - self.runStartTime);
+    self.remainingWait = MAX(0.0, self.nextFireMediaTime - now);
     self.state = VCEngineStatePaused;
     [self stopTickTimer];
     [self publishSnapshotWithNote:@"已暂停（点 ▶ 继续）"];
@@ -247,11 +278,14 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
 
 - (void)resume {
     if (self.state != VCEngineStatePaused || !self.runningPreset) return;
-    self.runStartTime = CACurrentMediaTime();
-    self.state = VCEngineStateRunning;
+    CFTimeInterval now = CACurrentMediaTime();
+    self.runStartTime = now;
+    self.nextFireMediaTime = now + MAX(0.1, self.remainingWait);
+    self.state = self.pausedFromCountdown ? VCEngineStateCountdown : VCEngineStateRunning;
+    self.pausedFromCountdown = NO;
     [self startKeepAliveAudio];
     [self startTickTimer];
-    [self publishSnapshotWithNote:@"运行中"];
+    [self publishSnapshotWithNote:(self.state == VCEngineStateCountdown ? @"倒计时继续" : @"运行中")];
 }
 
 - (void)stop {
@@ -259,7 +293,6 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
 }
 
 - (void)stopWithNote:(nullable NSString *)note triggerVoiceControlOff:(BOOL)triggerOff {
-    BOOL wasActive = (self.state != VCEngineStateIdle);
     VCRoutinePreset *finishedPreset = self.runningPreset ?: [VCRoutineStore sharedStore].activePreset;
 
     [self stopTickTimer];
@@ -268,21 +301,19 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
     }
 
     self.state = VCEngineStateIdle;
+    self.pausedFromCountdown = NO;
     self.remainingWait = 0.0;
     self.totalCurrentWait = 0.0;
-
-    BOOL shouldTurnOffVC = (triggerOff && wasActive && finishedPreset && finishedPreset.autoDisableVoiceControlOnStop);
-    BOOL isForeground = ([UIApplication sharedApplication].applicationState == UIApplicationStateActive);
+    self.nextFireMediaTime = 0.0;
 
     [self stopKeepAliveAudio];
 
-    if (shouldTurnOffVC && isForeground && finishedPreset.disableShortcutName.length > 0) {
-        [self publishSnapshotWithNote:note ?: @"已停止"];
-        [self runAppleShortcutNamed:finishedPreset.disableShortcutName];
-        return;
-    }
+    BOOL shouldTurnOffVC = (triggerOff && finishedPreset && finishedPreset.autoDisableVoiceControlOnStop && finishedPreset.disableShortcutName.length > 0);
+    [self publishSnapshotWithNote:note ?: (shouldTurnOffVC ? @"已停止" : @"待机中")];
 
-    [self publishSnapshotWithNote:note ?: @"待机中"];
+    if (shouldTurnOffVC) {
+        [self runAppleShortcutNamed:finishedPreset.disableShortcutName];
+    }
 }
 
 - (void)startTickTimer {
@@ -325,21 +356,22 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
         }
     }
 
-    self.remainingWait -= 0.1;
-    if (self.remainingWait <= 0.0) {
+    CFTimeInterval now = CACurrentMediaTime();
+    self.remainingWait = MAX(0.0, self.nextFireMediaTime - now);
+    if (self.remainingWait <= 0.02) {
         if (self.state == VCEngineStateCountdown) {
             self.state = VCEngineStateRunning;
+            self.stepCursor = 0;
             [self triggerCurrentStepAndScheduleNext];
         } else {
+            if (self.runningPreset.maxCycles > 0 && self.completedCycles >= self.runningPreset.maxCycles) {
+                NSString *msg = [NSString stringWithFormat:@"已完成 %ld 轮，已停止并关闭语音控制", (long)self.runningPreset.maxCycles];
+                [self stopWithNote:msg triggerVoiceControlOff:YES];
+                return;
+            }
             self.stepCursor += 1;
             if (self.stepCursor >= (NSInteger)self.activeSteps.count) {
                 self.stepCursor = 0;
-                self.completedCycles += 1;
-                if (self.runningPreset.maxCycles > 0 && self.completedCycles >= self.runningPreset.maxCycles) {
-                    NSString *msg = [NSString stringWithFormat:@"已完成 %ld 轮，已停止并关闭语音控制", (long)self.runningPreset.maxCycles];
-                    [self stopWithNote:msg triggerVoiceControlOff:YES];
-                    return;
-                }
             }
             [self triggerCurrentStepAndScheduleNext];
         }
@@ -357,9 +389,14 @@ static inline NSTimeInterval VCJitteredDelay(NSTimeInterval base, double jitterP
     VCVoiceStep *step = self.activeSteps[idx];
     [self playClipAtURL:[step recordingFileURL] volume:self.runningPreset.playbackVolume];
 
+    if (idx == (NSInteger)self.activeSteps.count - 1) {
+        self.completedCycles += 1;
+    }
+
     NSTimeInterval wait = VCJitteredDelay(step.waitAfterSeconds, self.runningPreset.timeJitterPercent);
     self.remainingWait = wait;
     self.totalCurrentWait = wait;
+    self.nextFireMediaTime = CACurrentMediaTime() + wait;
     [self publishSnapshotWithNote:[NSString stringWithFormat:@"已播报录音「%@」", step.label]];
 }
 
